@@ -140,10 +140,11 @@ async function importAcervo(f){
 }
 
 /* ====================== conta ====================== */
-function paintAccount(){const b=$('#conta');if(!b||!PERFIL)return;b.textContent=((PERFIL.nome||PERFIL.email||'?').trim()[0]||'?').toUpperCase();b.title=PERFIL.nome||PERFIL.email||''}
+function paintAccount(){const b=$('#conta');if(!b)return;b.classList.toggle('visit',!PERFIL);if(!PERFIL){b.textContent='Entrar';b.title='Entrar para enviar músicas e montar repertórios';return}b.textContent=((PERFIL.nome||PERFIL.email||'?').trim()[0]||'?').toUpperCase();b.title=PERFIL.nome||PERFIL.email||''}
 function openAccount(){
+  if(!PERFIL){showGate('entrar');return}
   const p=PERFIL||{};
-  openModal('<h3>'+esc(p.nome||'Minha conta')+'</h3><p class="hint">'+esc(p.email||'')+'<br>'+({musico:'Músico',editor:'Editor',admin:'Administrador'}[p.papel]||'')+(navigator.onLine?'':', sem internet agora')+'</p>'+
+  openModal('<h3>'+esc(p.nome||'Minha conta')+'</h3><p class="hint">'+esc(p.email||'')+'<br>'+(p.status==='pendente'?'Aguardando aprovação do coordenador':p.status==='bloqueado'?'Acesso bloqueado':({musico:'Músico',editor:'Editor',admin:'Administrador'}[p.papel]||''))+(navigator.onLine?'':', sem internet agora')+'</p>'+
     (canEdit()?'<button class="opt" data-go="#/enviar"><span>Enviar músicas</span><small>PDF, Word, texto ou link</small></button><button class="opt" id="nm"><span>Nova música</span><small>digitar ou colar</small></button>':'')+
     (isAdmin()?'<button class="opt" data-go="#/admin"><span>Administração</span><small>aprovar pessoas, importar acervo</small></button>':'')+
     '<button class="opt" id="sy"><span>Atualizar agora</span><small>buscar músicas e repertórios novos</small></button>'+
@@ -153,7 +154,7 @@ function openAccount(){
     if($('#nm'))$('#nm').onclick=()=>{closeModal();openEditor(null)};
     $('#sy').onclick=async()=>{closeModal();toast('Atualizando…');await syncAll();toast('Atualizado')};
     $('#ex').onclick=()=>{closeModal();pickDisplay(()=>{})};
-    $('#out').onclick=async()=>{closeModal();await be.signOut();PERFIL=null;store.del('perfil');showGate('entrar')};
+    $('#out').onclick=async()=>{closeModal();await be.signOut();PERFIL=null;store.del('perfil');enterApp();toast('Você saiu. Continua podendo consultar as músicas.')};
   });
 }
 
@@ -169,12 +170,12 @@ function showGate(mode,info){
     pendente:'<h1>Cadastro recebido</h1><p class="sub">Falta o coordenador do ministério aprovar o seu acesso. Assim que aprovar, é só entrar de novo.</p><button class="btn gold" id="chk">Verificar de novo</button><div class="links"><button id="sair">Sair</button></div>',
     bloqueado:'<h1>Acesso não liberado</h1><p class="sub">Fale com o coordenador do ministério.</p><div class="links"><button id="sair">Sair</button></div>'
   };
-  g.innerHTML='<div class="card">'+head+(forms[mode]||forms.entrar)+'<div id="gm">'+(info?'<div class="msg">'+info+'</div>':'')+'</div></div>';
+  g.innerHTML='<div class="card">'+head+(forms[mode]||forms.entrar)+'<div id="gm">'+(info?'<div class="msg">'+info+'</div>':'')+'</div>'+(mode!=='nova'?'<div class="links" style="justify-content:center;margin-top:14px"><button id="toApp">‹ Continuar sem entrar (só consultar)</button></div>':'')+'</div>';
   const msg=(t,err)=>{$('#gm').innerHTML='<div class="msg'+(err?' err':'')+'">'+t+'</div>'};
   const on=(id,fn)=>{const el=$('#'+id,g);if(el)el.onclick=fn};
   on('toCad',()=>showGate('criar'));on('toEsq',()=>showGate('esqueci'));on('toEnt',()=>showGate('entrar'));
-  on('sair',async()=>{await be.signOut();PERFIL=null;store.del('perfil');showGate('entrar')});
-  on('chk',()=>start());
+  on('sair',async()=>{await be.signOut();PERFIL=null;store.del('perfil');enterApp()});
+  on('chk',()=>start());on('toApp',()=>{if(location.hash.startsWith('#/enviar')||location.hash.startsWith('#/admin'))location.hash='#/';enterApp()});
   const f=$('#f',g);if(!f)return;
   f.onsubmit=async e=>{e.preventDefault();const btn=$('button',f);btn.disabled=true;
     try{
@@ -195,13 +196,12 @@ let recovering=false;
 async function start(){
   if(recovering){showGate('nova');return}
   let sess=null;try{sess=await be.session()}catch(e){}
-  if(!sess){if(PERFIL&&PERFIL.status==='aprovado'&&!navigator.onLine){enterApp();return}showGate('entrar');return}
-  if(navigator.onLine){try{const p=await be.perfil();if(p){PERFIL=p;store.set('perfil',p)}}catch(e){if(!PERFIL){showGate('entrar','<span>'+esc(errMsg(e))+'</span>');return}}}
-  if(!PERFIL){showGate('entrar');return}
-  if(PERFIL.status==='sem-perfil'){try{const p=await be.entrar(store.get('nome','')||'');if(p&&p.id){PERFIL=p;store.set('perfil',p)}}catch(e){showGate('entrar','<span>'+esc(errMsg(e))+'</span>');return}}
-  if(PERFIL.status==='sem-perfil'){showGate('entrar','Não foi possível liberar o acesso desta conta. Tente de novo.');return}
-  if(PERFIL.status==='pendente'){showGate('pendente');return}
-  if(PERFIL.status==='bloqueado'){showGate('bloqueado');return}
+  if(!sess){PERFIL=null;store.del('perfil');enterApp();await syncAll();return}
+  if(navigator.onLine){try{const p=await be.perfil();if(p){PERFIL=p;store.set('perfil',p)}}catch(e){}}
+  if(PERFIL&&PERFIL.status==='sem-perfil'){try{const p=await be.entrar(store.get('nome','')||'');if(p&&p.id){PERFIL=p;store.set('perfil',p)}}catch(e){}}
+  if(PERFIL&&PERFIL.status==='sem-perfil')PERFIL=null;
+  if(PERFIL&&PERFIL.status==='pendente')toast('Cadastro recebido. Enquanto o coordenador não aprova, você pode consultar as músicas.');
+  if(PERFIL&&PERFIL.status==='bloqueado')toast('Seu acesso de edição está bloqueado. Você pode consultar as músicas.');
   enterApp();
   await syncAll();
 }

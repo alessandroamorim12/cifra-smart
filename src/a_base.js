@@ -48,7 +48,10 @@ refreshSongs();
 const savePrefs=()=>store.set('prefs',prefs);
 const canEdit=()=>!!PERFIL&&PERFIL.status==='aprovado'&&(PERFIL.papel==='editor'||PERFIL.papel==='admin');
 const isAdmin=()=>!!PERFIL&&PERFIL.status==='aprovado'&&PERFIL.papel==='admin';
-const canEditSet=sl=>!!PERFIL&&(sl.owner===PERFIL.id||!sl.owner||canEdit());
+const logged=()=>!!PERFIL&&PERFIL.status==='aprovado';
+const canEditSet=sl=>logged()&&(sl.owner===PERFIL.id||!sl.owner||canEdit());
+/* ações que exigem conta: abre a tela de entrada com o motivo */
+function needLogin(why){if(logged())return false;if(PERFIL&&PERFIL.status==='pendente'){toast('Seu cadastro ainda aguarda a aprovação do coordenador.');return true}showGate('entrar','Entre para '+why+'.');return true}
 const tagOrder=t=>{const x=TAGS.find(g=>g.nome===t);return x?x.ordem:500};
 const sortTags=a=>a.slice().sort((x,y)=>tagOrder(x)-tagOrder(y)||x.localeCompare(y,'pt-BR'));
 
@@ -99,9 +102,9 @@ function saveSets(sl){store.set('sets',setlists);if(sl){sl.upd=new Date().toISOS
 async function syncAll(quiet){
   if(syncing||!navigator.onLine||!be)return;syncing=true;
   try{
-    const p=await be.perfil();if(p){PERFIL=p;store.set('perfil',p);paintAccount()}
-    if(!p||p.status!=='aprovado'){syncing=false;return}
-    for(const id of pendingSets.slice()){const sl=setlists.find(x=>x.id===id);if(sl)await pushSet(sl)}
+    let p=null;try{if(await be.session())p=await be.perfil()}catch(e){}
+    if(p&&p.status!=='sem-perfil'){PERFIL=p;store.set('perfil',p);paintAccount()}
+    if(logged())for(const id of pendingSets.slice()){const sl=setlists.find(x=>x.id===id);if(sl)await pushSet(sl)}
     const [songs,sets,tags]=await Promise.all([be.songs(songsSync),be.sets(),be.tags().catch(()=>null)]);
     if(songs.length)mergeSongs(songs);
     const local=new Map(setlists.map(s=>[s.id,s]));

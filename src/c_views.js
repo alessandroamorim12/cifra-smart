@@ -94,7 +94,7 @@ function viewMissa(){
     parts.map(p=>'<section class="part"><h3 id="'+sid(p.t)+'">'+esc(p.t)+'<small>'+p.list.length+'</small></h3><ul class="list">'+p.list.map(s=>songRow(s,p.t)).join('')+'</ul></section>').join('')+
     (parts.length?'':'<p class="empty">Nenhuma música com rótulo de missa ainda.</p>')+'</div>';
   $$('.partnav a').forEach(a=>a.onclick=e=>{e.preventDefault();const el=document.getElementById(a.dataset.go);el&&el.scrollIntoView({behavior:'smooth',block:'start'})});
-  $('#nova').onclick=()=>editSetlistMeta(null,null,null,'Missa');
+  $('#nova').onclick=()=>{if(needLogin('montar missas'))return;editSetlistMeta(null,null,null,'Missa')};
 }
 
 document.addEventListener('wheel',e=>{const el=e.target.closest&&e.target.closest('.chips,.partnav,.ctls');if(!el||el.scrollWidth<=el.clientWidth+2||Math.abs(e.deltaX)>Math.abs(e.deltaY))return;el.scrollLeft+=e.deltaY;e.preventDefault()},{passive:false});
@@ -142,7 +142,7 @@ function viewSong(id,q){
   $('#kb').onclick=()=>pickKey(song,st,()=>{save();render()});
   $('#capo').onclick=()=>pickCapo(song,st,()=>{save();render()});
   $('#aa').onclick=()=>pickDisplay(render);
-  $('#addr').onclick=()=>addToSetlist(song,st);
+  $('#addr').onclick=()=>{if(needLogin('adicionar músicas aos repertórios'))return;addToSetlist(song,st)};
   if($('#edit'))$('#edit').onclick=()=>openEditor(song);
   $$('#pager button').forEach(b=>b.onclick=()=>turn(+b.dataset.p));
   const key=e=>{if($('#modal').hidden===false||/input|textarea|select/i.test(e.target.tagName))return;if(['ArrowRight','PageDown',' ','ArrowDown'].includes(e.key)){e.preventDefault();turn(1)}else if(['ArrowLeft','PageUp','ArrowUp'].includes(e.key)){e.preventDefault();turn(-1)}};
@@ -187,7 +187,8 @@ function viewSetlists(){
   view.innerHTML='<div class="page-pad"><div class="rep-head"><h2 class="view">Repertórios</h2><div class="btns"><button class="btn gold" id="nw">Novo repertório</button><label class="btn ghost">Importar arquivo<input type="file" id="imp" accept=".json,application/json" hidden></label></div></div>'+
     (list.length?'<ul class="list">'+list.map(s=>'<li><a href="#/r/'+s.id+'"><span class="t">'+esc(s.name)+'</span><span class="a">'+esc([fmtDate(s.date),s.type,s.items.length+' música'+(s.items.length===1?'':'s')].filter(Boolean).join(', '))+'</span></a></li>').join('')+'</ul>':
     '<p class="empty">Nenhum repertório ainda. Crie um para o próximo encontro, grupo de oração ou missa e escolha as músicas, o tom e o capo de cada uma.</p>')+'</div>';
-  $('#nw').onclick=()=>editSetlistMeta(null);
+  $('#nw').onclick=()=>{if(needLogin('criar repertórios'))return;editSetlistMeta(null)};
+  $('#imp').onclick=e=>{if(needLogin('importar repertórios'))e.preventDefault()};
   $('#imp').onchange=e=>importSetlist(e.target.files[0]);
 }
 function editSetlistMeta(sl,after,onNew,presetType){
@@ -208,7 +209,7 @@ function viewSetlist(id){
   const ed=canEditSet(sl);
   const draw=()=>{
     view.innerHTML='<div class="page-pad"><div class="rep-head"><div><h2 class="view" style="margin-bottom:2px">'+esc(sl.name)+'</h2><div class="meta">'+esc([fmtDate(sl.date),sl.type].filter(Boolean).join(', '))+(ed?' <button class="btn ghost" id="me" style="padding:3px 10px;margin-left:6px">Alterar</button>':'')+'</div></div>'+
-      '<div class="btns"><button class="btn gold" id="play"'+(sl.items.length?'':' disabled')+'>Modo palco</button><button class="btn" id="pdf"'+(sl.items.length?'':' disabled')+'>PDF com índice</button><button class="btn" id="wd"'+(sl.items.length?'':' disabled')+' title="Só as letras, uma música por página, para montar os slides">Word para data show</button><button class="btn ghost" id="exp">Exportar</button>'+(ed?'<button class="btn ghost danger" id="del">Excluir</button>':'')+'</div></div>'+
+      '<div class="btns"><button class="btn gold" id="play"'+(sl.items.length?'':' disabled')+'>Modo palco</button><button class="btn" id="pdf"'+(sl.items.length?'':' disabled')+'>PDF com índice</button><button class="btn" id="wd"'+(sl.items.length?'':' disabled')+' title="Só as letras, uma música por página, para montar os slides">Word para data show</button><button class="btn ghost" id="off">'+(offlineSets[sl.id]?'Off-line ✓':'Baixar off-line')+'</button><button class="btn ghost" id="cp">Copiar</button><button class="btn ghost" id="exp">Exportar</button>'+(ed?'<button class="btn ghost danger" id="del">Excluir</button>':'')+'</div></div>'+
       '<ol class="items">'+sl.items.map((it,i)=>{const s=byId.get(it.sid);if(!s)return'<li class="item"><span class="num">'+(i+1)+'</span><span class="nm">Música removida</span>'+(ed?'<span class="mv"><button data-a="rm" data-i="'+i+'" aria-label="Remover">✕</button></span>':'<span></span>')+'</li>';
         const ks=keyChoices(s);
         return'<li class="item"><span class="num">'+(i+1)+'</span><a class="nm" href="#/m/'+encodeURIComponent(s.id)+'?r='+sl.id+'&i='+i+'">'+esc(s.t)+'</a>'+(ed?'<span class="mv"><button data-a="up" data-i="'+i+'" aria-label="Subir">↑</button><button data-a="dn" data-i="'+i+'" aria-label="Descer">↓</button><button data-a="rm" data-i="'+i+'" aria-label="Remover">✕</button></span>':'<span></span>')+
@@ -223,6 +224,8 @@ function viewSetlist(id){
     $('#pdf').onclick=()=>printSetlist(sl);
     $('#exp').onclick=()=>exportSetlist(sl);
     $('#wd').onclick=()=>exportWord(sl);
+    $('#off').onclick=()=>downloadOffline(sl,draw);
+    $('#cp').onclick=()=>{if(needLogin('copiar repertórios'))return;copySetlist(sl)};
     if($('#del'))$('#del').onclick=()=>askConfirm('Excluir o repertório “'+sl.name+'”? As músicas continuam na biblioteca.',()=>{sl.del=true;saveSets(sl);location.hash='#/r'});
     $$('.mv button').forEach(b=>b.onclick=()=>{const i=+b.dataset.i,a=b.dataset.a;const it=sl.items;if(a==='rm')it.splice(i,1);else{const j=a==='up'?i-1:i+1;if(j<0||j>=it.length)return;[it[i],it[j]]=[it[j],it[i]]}saveSets(sl);draw()});
     $$('[data-f]').forEach(el=>el.onchange=()=>{const it=sl.items[+el.dataset.i];const f=el.dataset.f;it[f]=f==='note'?el.value:+el.value;if(f!=='note')el.classList.toggle('chg',+el.value!==0);saveSets(sl)});
@@ -252,6 +255,33 @@ function addToSetlist(song,st){
 function exportSetlist(sl){
   const songs=sl.items.map(it=>byId.get(it.sid)).filter(Boolean).map(s=>({id:s.id,t:s.t,a:s.a,k:s.k,intro:s.intro,raw:s.raw,tags:s.tags}));
   download((sl.name||'repertorio').replace(/[^\w\- ]+/g,'').trim().replace(/\s+/g,'-')+'.json',JSON.stringify({app:'cifra-smart',v:2,setlist:Object.assign({},sl,{owner:undefined}),songs},null,1));
+}
+/* baixar para usar sem internet: atualiza as músicas, guarda tudo no aparelho e o app em cache */
+let offlineSets=store.get('offlineSets',{});
+async function downloadOffline(sl,done){
+  if(!navigator.onLine){toast(offlineSets[sl.id]?'Este repertório já está no aparelho e funciona sem internet.':'Conecte à internet para baixar.');return}
+  toast('Baixando para usar off-line…');
+  try{
+    await syncAll(true);
+    const files=['./','index.html','app.css','app.js','import.js','vendor/supabase.js','vendor/docx.min.js','manifest.webmanifest',IMG.logo,IMG.wm,
+      'assets/fonts/atkinson-hyperlegible-next-latin-400-normal.woff2','assets/fonts/atkinson-hyperlegible-next-latin-700-normal.woff2','assets/fonts/atkinson-hyperlegible-next-latin-800-normal.woff2'];
+    if('caches' in window){const c=await caches.open('cs-offline');await Promise.all(files.map(f=>fetch(f,{cache:'reload'}).then(r=>r.ok&&c.put(f,r)).catch(()=>{})))}
+    try{navigator.storage&&navigator.storage.persist&&await navigator.storage.persist()}catch(e){}
+    const miss=sl.items.filter(it=>!byId.get(it.sid)).length;
+    offlineSets[sl.id]=new Date().toISOString();store.set('offlineSets',offlineSets);
+    toast(miss?'Baixado, mas '+miss+' música(s) não estão no acervo.':'Pronto: “'+sl.name+'” funciona sem internet neste aparelho.');
+    done&&done();
+  }catch(e){toast('Não foi possível baixar: '+errMsg(e))}
+}
+function copyName(name){
+  const base=String(name||'Repertório').replace(/\s*[-–(]?\s*c[óo]pia\s*\d+\s*\)?\s*$/i,'').trim();
+  const used=new Set(setlists.filter(x=>!x.del).map(x=>x.name));
+  for(let n=1;n<1000;n++){const c=base+' cópia '+String(n).padStart(2,'0');if(!used.has(c))return c}
+  return base+' cópia';
+}
+function copySetlist(sl){
+  const n={id:uid(),name:copyName(sl.name),date:sl.date,type:sl.type,items:JSON.parse(JSON.stringify(sl.items||[])),owner:PERFIL&&PERFIL.id};
+  setlists.push(n);saveSets(n);location.hash='#/r/'+n.id;toast('Cópia criada: '+n.name);
 }
 function importSetlist(f){
   if(!f)return;const r=new FileReader();r.onload=()=>{try{const d=JSON.parse(r.result);if(!d.setlist)throw 0;
