@@ -361,3 +361,26 @@ html[data-tema=escuro] .cloud .tg.on{color:#06111E}
 /* topo: marca à esquerda; abas (no computador) e botões agrupados à direita */
 .top .inst,.top .tema,.top .conta,.top .fechar{margin-left:0}
 @media (max-width:700px){.top .brand{margin-right:auto}}
+
+/* revisão: alvos de toque, links-botão, Administração no celular, barra da música */
+a.btn{text-decoration:none}
+.opt.danger span{color:#C0213A}
+html[data-tema=escuro] .opt.danger span{color:#FF7A8C}
+@media (prefers-color-scheme:dark){html:not([data-tema=claro]) .opt.danger span{color:#FF7A8C}}
+.inst,.tema,.fechar{height:40px}.tema,.fechar{width:40px}.conta{width:40px;height:40px}
+.conta.visit{width:auto}
+.partnav a{min-height:40px;display:inline-flex;align-items:center}
+.items .item .nm{padding:9px 0;display:inline-block}
+.songbar .back{min-width:40px;min-height:40px}
+.gate .links button{padding:10px 0;min-height:40px}
+.meta .btn{min-height:34px}
+@media (max-width:700px){
+  .songbar .ctls{overflow-x:visible;flex-wrap:wrap}
+  .users .u{grid-template-columns:1fr}
+  .users .u .acts{justify-content:flex-start}
+}
+
+.updbar{position:fixed;left:12px;right:12px;bottom:calc(76px + env(safe-area-inset-bottom));z-index:90;display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 12px 10px 16px;border-radius:12px;background:var(--superficie);border:1.5px solid var(--marca);box-shadow:0 6px 24px rgba(10,34,68,.18);max-width:560px;margin:0 auto;font-weight:700}
+@media (min-width:701px){.updbar{bottom:20px}}
+.songbar .tool{min-width:40px}
+.meta .btn{min-height:40px}

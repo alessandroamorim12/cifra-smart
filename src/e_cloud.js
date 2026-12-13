@@ -249,5 +249,13 @@ matchMedia('(prefers-color-scheme: dark)').addEventListener&&matchMedia('(prefer
 applyTema();
 be=makeBackend();
 be.onAuth(ev=>{if(ev==='PASSWORD_RECOVERY'){recovering=true;showGate('nova')}if(ev==='USER_UPDATED')recovering=false});
-if('serviceWorker' in navigator&&location.protocol==='https:')navigator.serviceWorker.register('sw.js').catch(()=>{});
+/* versão nova publicada: avisa e atualiza com um toque */
+if('serviceWorker' in navigator&&location.protocol==='https:'){
+  const had=!!navigator.serviceWorker.controller;
+  const showUpdate=()=>{if($('#updbar'))return;const d=document.createElement('div');d.id='updbar';d.className='updbar';d.innerHTML='<span>Nova versão do Cifra Smart disponível.</span><button class="btn gold">Atualizar</button>';d.querySelector('button').onclick=()=>location.reload();document.body.appendChild(d)};
+  navigator.serviceWorker.register('sw.js').then(reg=>{
+    reg.addEventListener('updatefound',()=>{const w=reg.installing;if(w)w.addEventListener('statechange',()=>{if(w.state==='activated'&&had)showUpdate()})});
+    document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')reg.update().catch(()=>{})});
+  }).catch(()=>{});
+}
 start();

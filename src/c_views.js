@@ -211,7 +211,7 @@ function viewSetlist(id){
   const ed=canEditSet(sl);
   const draw=()=>{
     view.innerHTML='<div class="page-pad"><div class="rep-head"><div><h2 class="view" style="margin-bottom:2px">'+esc(sl.name)+'</h2><div class="meta">'+esc([fmtDate(sl.date),sl.type].filter(Boolean).join(', '))+(ed?' <button class="btn ghost" id="me" style="padding:3px 10px;margin-left:6px">Alterar</button>':'')+'</div></div>'+
-      '<div class="btns"><button class="btn gold" id="play"'+(sl.items.length?'':' disabled')+'>Modo palco</button><button class="btn" id="pdf"'+(sl.items.length?'':' disabled')+'>PDF com índice</button><button class="btn" id="wd"'+(sl.items.length?'':' disabled')+' title="Só as letras, uma música por página, para montar os slides">Word para data show</button><button class="btn ghost" id="off">'+(offlineSets[sl.id]?'Off-line ✓':'Baixar off-line')+'</button><button class="btn ghost" id="cp">Copiar</button><button class="btn ghost" id="exp">Exportar</button>'+(ed?'<button class="btn ghost danger" id="del">Excluir</button>':'')+'</div></div>'+
+      '<div class="btns"><button class="btn gold" id="play"'+(sl.items.length?'':' disabled')+'>Modo palco</button><button class="btn" id="pdf"'+(sl.items.length?'':' disabled')+'>PDF com índice</button><button class="btn" id="wd"'+(sl.items.length?'':' disabled')+' title="Só as letras, uma música por página, para montar os slides">Word para data show</button><button class="btn ghost" id="mais" aria-haspopup="dialog">Mais…</button></div></div>'+(offlineSets[sl.id]?'<p class="hint" style="margin:-4px 0 10px">Disponível off-line neste aparelho.</p>':'')+
       '<ol class="items">'+sl.items.map((it,i)=>{const s=byId.get(it.sid);if(!s)return'<li class="item"><span class="num">'+(i+1)+'</span><span class="nm">Música removida</span>'+(ed?'<span class="mv"><button data-a="rm" data-i="'+i+'" aria-label="Remover">✕</button></span>':'<span></span>')+'</li>';
         const ks=keyChoices(s);
         return'<li class="item"><span class="num">'+(i+1)+'</span><a class="nm" href="#/m/'+encodeURIComponent(s.id)+'?r='+sl.id+'&i='+i+'">'+esc(s.t)+'</a>'+(ed?'<span class="mv"><button data-a="up" data-i="'+i+'" aria-label="Subir">↑</button><button data-a="dn" data-i="'+i+'" aria-label="Descer">↓</button><button data-a="rm" data-i="'+i+'" aria-label="Remover">✕</button></span>':'<span></span>')+
@@ -224,11 +224,17 @@ function viewSetlist(id){
     if($('#add'))$('#add').onclick=()=>pickSongs(sl,draw);
     $('#play').onclick=()=>location.hash='#/palco/'+sl.id+'/0';
     $('#pdf').onclick=()=>printSetlist(sl);
-    $('#exp').onclick=()=>exportSetlist(sl);
-    $('#wd').onclick=()=>exportWord(sl);
-    $('#off').onclick=()=>downloadOffline(sl,draw);
-    $('#cp').onclick=()=>{if(needLogin('copiar repertórios'))return;copySetlist(sl)};
-    if($('#del'))$('#del').onclick=()=>askConfirm('Excluir o repertório “'+sl.name+'”? As músicas continuam na biblioteca.',()=>{sl.del=true;saveSets(sl);location.hash='#/r'});
+    $('#mais').onclick=()=>openModal('<h3>'+esc(sl.name)+'</h3>'+
+      '<button class="opt" id="off"><span>'+(offlineSets[sl.id]?'Atualizar cópia off-line':'Baixar para usar off-line')+'</span><small>funciona sem internet neste aparelho</small></button>'+
+      '<button class="opt" id="cp"><span>Copiar repertório</span><small>cria “'+esc(copyName(sl.name))+'”</small></button>'+
+      '<button class="opt" id="exp"><span>Exportar arquivo (.json)</span><small>para abrir em outro aparelho</small></button>'+
+      (ed?'<button class="opt danger" id="del"><span>Excluir repertório</span><small>as músicas continuam na biblioteca</small></button>':''),
+    m=>{
+      $('#off',m).onclick=()=>{closeModal();downloadOffline(sl,draw)};
+      $('#cp',m).onclick=()=>{closeModal();if(needLogin('copiar repertórios'))return;copySetlist(sl)};
+      $('#exp',m).onclick=()=>{closeModal();exportSetlist(sl)};
+      if($('#del',m))$('#del',m).onclick=()=>{closeModal();askConfirm('Excluir o repertório “'+sl.name+'”? As músicas continuam na biblioteca.',()=>{sl.del=true;saveSets(sl);location.hash='#/r'})};
+    });
     $$('.mv button').forEach(b=>b.onclick=()=>{const i=+b.dataset.i,a=b.dataset.a;const it=sl.items;if(a==='rm')it.splice(i,1);else{const j=a==='up'?i-1:i+1;if(j<0||j>=it.length)return;[it[i],it[j]]=[it[j],it[i]]}saveSets(sl);draw()});
     $$('[data-f]').forEach(el=>el.onchange=()=>{const it=sl.items[+el.dataset.i];const f=el.dataset.f;it[f]=f==='note'?el.value:+el.value;if(f!=='note')el.classList.toggle('chg',+el.value!==0);saveSets(sl)});
   };

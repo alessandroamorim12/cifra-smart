@@ -73,6 +73,7 @@ function makeBackend(){
     async reset(email){ok(await sb.auth.resetPasswordForEmail(email,{redirectTo:APP_URL}))},
     async newPassword(pw){ok(await sb.auth.updateUser({password:pw}))},
     async importLink(url){const {data,error}=await sb.functions.invoke('cs-importar-link',{body:{url}});if(error){let m=error.message;try{const j=await error.context.json();if(j&&j.erro)m=j.erro}catch(e){}throw new Error(m)}if(data&&data.erro)throw new Error(data.erro);return data},
+    async songIds(){return ok(await sb.from('cs_musicas').select('id').eq('excluido',false)).map(r=>r.id)},
     async entrar(nome){return ok(await sb.rpc('cs_entrar',{p_nome:nome||''}))},
     async perfil(){const u=ok(await sb.auth.getUser()).user;if(!u)return null;const p=ok(await sb.from('cs_perfis').select('*').eq('id',u.id).maybeSingle());return p||{id:u.id,email:u.email,status:'sem-perfil',papel:'musico'}},
     async songs(since){let all=[];for(let from=0;;from+=1000){let q=sb.from('cs_musicas').select('*').order('id').range(from,from+999);if(since)q=q.gt('atualizado_em',since);const d=ok(await q);all=all.concat(d);if(d.length<1000)break}return all.map(toSong)},
@@ -107,6 +108,8 @@ async function syncAll(quiet){
     if(logged())for(const id of pendingSets.slice()){const sl=setlists.find(x=>x.id===id);if(sl)await pushSet(sl)}
     const [songs,sets,tags]=await Promise.all([be.songs(songsSync),be.sets(),be.tags().catch(()=>null)]);
     if(songs.length)mergeSongs(songs);
+    /* música excluída some também de quem consulta sem login (que não recebe a marca de exclusão) */
+    try{const ids=await be.songIds();if(ids&&ids.length){const set=new Set(ids);const gone=cacheSongs.filter(x=>!x.del&&!set.has(x.id));if(gone.length&&gone.length<cacheSongs.length/2)mergeSongs(gone.map(x=>Object.assign({},x,{del:true})))}}catch(e){}
     const local=new Map(setlists.map(s=>[s.id,s]));
     setlists=sets.map(s=>pendingSets.includes(s.id)&&local.get(s.id)?local.get(s.id):s).concat(setlists.filter(s=>pendingSets.includes(s.id)&&!sets.some(x=>x.id===s.id)));
     store.set('sets',setlists);
