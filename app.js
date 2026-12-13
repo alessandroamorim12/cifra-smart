@@ -1012,6 +1012,34 @@ async function start(){
   enterApp();
   await syncAll();
 }
+/* ====================== atalho no aparelho (instalar) e tela cheia ====================== */
+const isStandalone=()=>matchMedia('(display-mode: standalone)').matches||matchMedia('(display-mode: fullscreen)').matches||navigator.standalone===true;
+const isIOS=()=>/iphone|ipad|ipod/i.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
+let installEvt=null;
+window.addEventListener('beforeinstallprompt',e=>{e.preventDefault();installEvt=e;paintInstall()});
+window.addEventListener('appinstalled',()=>{installEvt=null;paintInstall();toast('Atalho criado. Abra o Cifra Smart pelo ícone.')});
+function paintInstall(){const b=$('#inst'),x=$('#fechar');if(b)b.hidden=isStandalone();if(x)x.hidden=!isStandalone()}
+async function doInstall(){
+  if(installEvt){installEvt.prompt();try{await installEvt.userChoice}catch(e){}installEvt=null;paintInstall();return}
+  const ios=isIOS();
+  openModal('<h3>Criar atalho do Cifra Smart</h3>'+(ios?
+    '<p>No iPhone ou iPad, pelo Safari:</p><ol class="inststeps"><li>Toque no botão Compartilhar (quadrado com seta para cima).</li><li>Escolha “Adicionar à Tela de Início”.</li><li>Toque em “Adicionar”.</li></ol>':
+    '<p>Neste navegador o atalho é criado pelo menu:</p><ol class="inststeps"><li><b>Chrome ou Edge no celular/tablet:</b> menu ⋮ e “Instalar app” ou “Adicionar à tela inicial”.</li><li><b>Chrome ou Edge no notebook:</b> ícone de instalar na barra de endereço, ou menu ⋮ e “Instalar Cifra Smart”.</li><li><b>Safari no Mac:</b> menu Arquivo e “Adicionar ao Dock”.</li></ol>')+
+    '<p class="hint">Aberto pelo ícone, o app ocupa a tela toda, funciona sem internet nos repertórios baixados e tem um botão ✕ para fechar.</p><div class="btns"><button class="btn gold" id="ok">Entendi</button></div>',
+  m=>{$('#ok',m).onclick=closeModal});
+}
+/* no celular instalado: tela cheia no primeiro toque (o navegador exige um toque) */
+function wantFull(){return isStandalone()&&matchMedia('(pointer:coarse)').matches&&Math.min(screen.width,screen.height)<760}
+function goFull(){if(!wantFull()||document.fullscreenElement)return;try{const r=document.documentElement.requestFullscreen&&document.documentElement.requestFullscreen({navigationUI:'hide'});r&&r.catch&&r.catch(()=>{})}catch(e){}}
+['pointerup','keyup'].forEach(ev=>document.addEventListener(ev,goFull,{passive:true}));
+function closeApp(){
+  try{document.fullscreenElement&&document.exitFullscreen()}catch(e){}
+  window.close();
+  setTimeout(()=>{if(!document.hidden)toast('Para sair, use o botão Início ou Voltar do aparelho.')},400);
+}
+$('#inst').onclick=doInstall;$('#fechar').onclick=closeApp;
+matchMedia('(display-mode: standalone)').addEventListener&&matchMedia('(display-mode: standalone)').addEventListener('change',paintInstall);
+paintInstall();
 $('#conta').onclick=openAccount;
 be=makeBackend();
 be.onAuth(ev=>{if(ev==='PASSWORD_RECOVERY'){recovering=true;showGate('nova')}if(ev==='USER_UPDATED')recovering=false});
