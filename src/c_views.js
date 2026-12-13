@@ -49,7 +49,7 @@ function viewLibrary(){
   if(!SONGS.length){view.innerHTML='<div class="page-pad"><p class="empty">'+(navigator.onLine?'Carregando o acervo…':'Sem internet e sem acervo salvo neste aparelho. Conecte-se uma vez para baixar as músicas.')+'</p>'+(isAdmin()?'<p class="hint">Acervo vazio? Importe o arquivo acervo-inicial.json em <a href="#/admin">Administração</a>.</p>':'')+'</div>';return}
   const rev=SONGS.filter(s=>s.review&&s.review.length).length;
   const cats=['Todas',...CATS,'Missa',...(canEdit()?['Para revisar']:[])];
-  view.innerHTML='<div class="page-pad"><div class="search"><input id="q" type="search" placeholder="Buscar por título, trecho da letra, artista, rótulo ou tom (ex.: G, Em)" value="'+esc(libState.q)+'" aria-label="Buscar música"></div>'+
+  view.innerHTML='<div class="page-pad"><div class="libtop"><div class="search"><input id="q" type="search" placeholder="Buscar por título, trecho da letra, artista, rótulo ou tom (ex.: G, Em)" value="'+esc(libState.q)+'" aria-label="Buscar música"></div>'+(canEdit()?'<a class="btn gold envtop" href="#/enviar" aria-label="Enviar músicas"><span class="fl">Enviar músicas</span><span class="sh">＋ Enviar</span></a>':'')+'</div>'+
     '<div class="chips" role="tablist">'+cats.map(c=>'<button class="chip'+(c===libState.cat?' on':'')+'" data-c="'+esc(c)+'">'+esc(c)+(c==='Para revisar'?'<span class="n">'+rev+'</span>':'')+'</button>').join('')+'<button class="chip" id="mais">Rótulos…'+(libState.tags.length?'<span class="n">'+libState.tags.length+'</span>':'')+'</button></div>'+
     '<div id="tf"></div><div id="res"></div>'+(canEdit()?'<div class="btns" style="margin:22px 0"><a class="btn gold" href="#/enviar" style="text-decoration:none">Enviar músicas</a></div>':'')+'</div>';
   const draw=()=>{

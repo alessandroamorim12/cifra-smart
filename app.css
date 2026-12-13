@@ -350,3 +350,14 @@ html[data-tema=escuro] .cloud .tg.on{color:#06111E}
 .st.off{background:var(--superficie2);color:var(--pedra)}
 .imp .opts .ch{flex:1;min-width:200px}
 .adm-top{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 18px}
+
+.libtop{display:flex;gap:10px;align-items:stretch}
+.libtop .search{flex:1;margin-bottom:0}
+.libtop+*{margin-top:12px}
+.envtop{text-decoration:none;display:inline-flex;align-items:center;white-space:nowrap;flex:none}
+.envtop .sh{display:none}
+@media (max-width:700px){.envtop .fl{display:none}.envtop .sh{display:inline}.envtop{padding-left:12px;padding-right:12px}}
+
+/* topo: marca à esquerda; abas (no computador) e botões agrupados à direita */
+.top .inst,.top .tema,.top .conta,.top .fechar{margin-left:0}
+@media (max-width:700px){.top .brand{margin-right:auto}}
