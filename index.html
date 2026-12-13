@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#F4F8FB" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#06111E" media="(prefers-color-scheme: dark)">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Cifra Smart">
+<title>Cifra Smart</title>
+<meta name="description" content="Cifra Smart: cifras, repertórios e missas do ministério de música, com afinador e modo palco.">
+<link rel="icon" type="image/png" href="assets/marca/icone-64.png">
+<link rel="apple-touch-icon" href="assets/marca/icone-app-180.png">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="preload" href="assets/fonts/atkinson-hyperlegible-next-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<div id="gate" class="gate" hidden></div>
+<div id="app" hidden>
+  <header class="top">
+    <a class="brand" href="#/" aria-label="Cifra Smart, início"><img class="ic" src="assets/marca/icone-96.webp" alt=""><img class="wm cla" src="assets/marca/wordmark-claro-72.webp" alt=""><img class="wm esc" src="assets/marca/wordmark-escuro-72.webp" alt=""></a>
+    <span class="offline" id="offline" hidden>Sem internet</span>
+    <nav class="tabs">
+      <a href="#/" data-tab="lib">Biblioteca</a>
+      <a href="#/missa" data-tab="missa">Missa</a>
+      <a href="#/r" data-tab="rep">Repertórios</a>
+      <a href="#/afinador" data-tab="tun">Afinador</a>
+    </nav>
+    <button class="conta" id="conta" aria-label="Minha conta"></button>
+  </header>
+  <main id="view"></main>
+</div>
+<div id="modal" hidden></div>
+<div id="print-root"></div>
+<script src="vendor/supabase.js"></script>
+<script src="import.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

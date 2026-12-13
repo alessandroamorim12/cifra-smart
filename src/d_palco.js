@@ -1,0 +1,118 @@
+/* PDF, modo palco, afinador e janelas. */
+/* ====================== PDF (impressão A4) ====================== */
+function printSetlist(sl){
+  const root=$('#print-root');root.innerHTML='';
+  const items=sl.items.map(it=>({it,s:byId.get(it.sid)})).filter(x=>x.s);
+  const W=794-108,H=1123-100-52;
+  const opts={maxCols:2,minFont:13.4,maxFont:24,allowScroll:false};
+  const pages=[];
+  for(const {it,s} of items){
+    const sheet=document.createElement('div');sheet.className='sheet';sheet.innerHTML=songHTML(s,it.semi||0,it.capo||0);
+    const holder=document.createElement('div');holder.className='pg';holder.appendChild(sheet);root.appendChild(holder);
+    const r=fitSheet(sheet,{w:W,h:H},opts);holder.remove();
+    pages.push({it,s,html:sheet.innerHTML,r});
+  }
+  const idxPages=Math.max(1,Math.ceil(items.length/34));let pn=1+idxPages+1;
+  for(const p of pages){p.start=pn;pn+=p.r.pages}
+  let h='<div class="pg cover"><img class="logo" src="'+IMG.logo+'" alt="Cifra Smart"><h1>'+esc(sl.name)+'</h1><div class="d">'+esc([sl.type,fmtDate(sl.date)].filter(Boolean).join(', '))+'</div><div class="d" style="margin-top:6px">'+items.length+' música'+(items.length===1?'':'s')+'</div><div class="q">“Quem canta reza duas vezes.”<br>Santo Agostinho</div></div>';
+  for(let ip=0;ip<idxPages;ip++){
+    const chunk=pages.slice(ip*34,(ip+1)*34);
+    h+='<div class="pg idx"><h2>Índice</h2><table>'+chunk.map((p,j)=>{const k=ip*34+j;return'<tr><td class="n">'+(k+1)+'</td><td>'+esc(p.s.t)+(p.it.note?'<br><small style="color:#666">'+esc(p.it.note)+'</small>':'')+'</td><td class="k">'+esc(keyName(p.s,p.it.semi||0))+(p.it.capo?', capo '+p.it.capo:'')+'</td><td class="p">'+p.start+'</td></tr>'}).join('')+'</table><img class="brandp" src="'+IMG.wm+'" alt="Cifra Smart"><div class="pn">'+(2+ip)+'</div></div>';
+  }
+  pages.forEach((p,k)=>{for(let pg=0;pg<p.r.pages;pg++){
+    h+='<div class="pg"><div class="ph"><h2>'+(k+1)+'. '+esc(p.s.t)+(p.r.pages>1?' <small style="color:#888">('+(pg+1)+'/'+p.r.pages+')</small>':'')+'</h2><span class="kk">'+esc(p.s.a)+'&emsp;Tom '+esc(keyName(p.s,p.it.semi||0))+(p.it.capo?', capo '+p.it.capo:'')+'</span></div>'+
+      (p.it.note&&pg===0?'<div style="font-size:13px;color:#555;margin:-6px 0 8px">'+esc(p.it.note)+'</div>':'')+
+      '<div class="frame" style="width:'+W+'px;height:'+H+'px"><div class="sheet" style="width:'+W+'px;height:'+H+'px;column-count:'+p.r.cols+';font-size:'+p.r.font+'px;overflow:visible;transform:translateX(-'+(pg*(W+GAP))+'px)">'+p.html+'</div></div><img class="brandp" src="'+IMG.wm+'" alt="Cifra Smart"><div class="pn">'+(p.start+pg)+'</div></div>';
+  }});
+  root.innerHTML=h;
+  setTimeout(()=>window.print(),60);
+}
+
+/* ====================== palco ====================== */
+let wakeLock=null;
+async function keepAwake(on){try{if(on&&'wakeLock' in navigator){wakeLock=await navigator.wakeLock.request('screen')}else if(!on&&wakeLock){await wakeLock.release();wakeLock=null}}catch(e){}}
+function viewStage(sid,start){
+  const sl=setlists.find(s=>s.id===sid);if(!sl||!sl.items.length){location.hash='#/r';return}
+  document.body.classList.add('immersive');
+  let i=Math.min(start,sl.items.length-1),page=0,res=null,locked=false;
+  view.innerHTML='<div class="stage" id="stg"><div class="sbar"><button id="ex">Sair</button><span id="pos"></span><span class="grow" id="nm"></span><span class="kk" id="kk"></span><span id="pp"></span><button class="lock" id="lk" aria-pressed="false">Travar toque</button></div>'+
+    '<div class="sheetwrap" id="wrap"><div class="tapl" id="tl"></div><div class="tapr" id="tr"></div><div class="sheet" id="sheet"></div></div><div class="sfoot"><span id="nx"></span><span class="hint2">Pedal ou setas: avançar e voltar</span></div></div>';
+  const sheet=$('#sheet'),wrap=$('#wrap');
+  const load=()=>{
+    const it=sl.items[i],s=byId.get(it.sid);
+    $('#pos').textContent=(i+1)+'/'+sl.items.length;$('#nm').textContent=s?s.t:'Música removida';
+    $('#kk').textContent=s?('Tom '+keyName(s,it.semi||0)+(it.capo?', capo '+it.capo:'')):'';
+    const n=sl.items[i+1],ns=n&&byId.get(n.sid);$('#nx').textContent=ns?'Próxima: '+ns.t+' ('+keyName(ns,n.semi||0)+')':'Última música';
+    sheet.innerHTML=s?(it.note?'<div class="blk sec" style="font-size:.8em">'+esc(it.note)+'</div>':'')+songHTML(s,it.semi||0,it.capo||0):'';
+    layout();wrap.scrollTop=0;
+  };
+  const layout=()=>{const cs=getComputedStyle(wrap);const w=wrap.clientWidth-parseFloat(cs.paddingLeft)-parseFloat(cs.paddingRight),h=wrap.clientHeight-parseFloat(cs.paddingTop)-parseFloat(cs.paddingBottom);
+    res=fitSheet(sheet,{w,h},screenOpts(window.innerWidth,window.innerHeight));wrap.classList.toggle('scrolling',res.mode==='scroll');page=Math.min(page,res.pages-1);show()};
+  const show=()=>{sheet.scrollLeft=page*(sheet.clientWidth+GAP);$('#pp').textContent=res.pages>1?'pág. '+(page+1)+'/'+res.pages:''};
+  const next=()=>{
+    if(res.mode==='scroll'&&wrap.scrollTop+wrap.clientHeight<wrap.scrollHeight-8){wrap.scrollBy({top:wrap.clientHeight*.8,behavior:'smooth'});return}
+    if(page<res.pages-1){page++;show();return}
+    if(i<sl.items.length-1){i++;page=0;load()}
+  };
+  const prev=()=>{
+    if(res.mode==='scroll'&&wrap.scrollTop>4){wrap.scrollBy({top:-wrap.clientHeight*.8,behavior:'smooth'});return}
+    if(page>0){page--;show();return}
+    if(i>0){i--;page=0;load();if(res.pages>1){page=res.pages-1;show()}}
+  };
+  const key=e=>{if(['ArrowRight','PageDown',' ','ArrowDown','Enter'].includes(e.key)){e.preventDefault();next()}else if(['ArrowLeft','PageUp','ArrowUp','Backspace'].includes(e.key)){e.preventDefault();prev()}else if(e.key==='Escape'&&!locked)exit()};
+  const exit=()=>{location.hash='#/r/'+sl.id};
+  $('#ex').onclick=exit;$('#tl').onclick=()=>{if(!locked)prev()};$('#tr').onclick=()=>{if(!locked)next()};
+  $('#lk').onclick=()=>{locked=!locked;$('#stg').classList.toggle('locked',locked);$('#lk').textContent=locked?'Destravar':'Travar toque';$('#lk').setAttribute('aria-pressed',locked)};
+  let t;const rs=()=>{clearTimeout(t);t=setTimeout(layout,120)};
+  const vis=()=>{if(document.visibilityState==='visible')keepAwake(true)};
+  document.addEventListener('keydown',key);window.addEventListener('resize',rs);document.addEventListener('visibilitychange',vis);keepAwake(true);
+  try{document.documentElement.requestFullscreen&&document.documentElement.requestFullscreen().catch(()=>{})}catch(e){}
+  cleanup=()=>{document.removeEventListener('keydown',key);window.removeEventListener('resize',rs);document.removeEventListener('visibilitychange',vis);keepAwake(false);try{document.fullscreenElement&&document.exitFullscreen()}catch(e){}};
+  load();
+}
+
+/* ====================== afinador ====================== */
+const PRESETS={'Violão / guitarra':['E2','A2','D3','G3','B3','E4'],'Baixo':['E1','A1','D2','G2'],'Cavaquinho':['D4','G4','B4','D5'],'Ukulele':['G4','C4','E4','A4'],'Drop D':['D2','A2','D3','G3','B3','E4'],'Meio tom abaixo':['Eb2','Ab2','Db3','Gb3','Bb3','Eb4'],'Cromático':[]};
+const midiOf=n=>{const m=/^([A-G][#b]?)(-?\d)$/.exec(n);return PC[m[1]]+12*(+m[2]+1)};
+function yin(buf,sr){
+  let rms=0;for(let i=0;i<buf.length;i++)rms+=buf[i]*buf[i];if(Math.sqrt(rms/buf.length)<.008)return -1;
+  const tauMax=Math.min(Math.floor(sr/38),buf.length>>1),tauMin=Math.floor(sr/1400),W=buf.length-tauMax,d=new Float32Array(tauMax+2);
+  for(let tau=1;tau<=tauMax+1&&tau<buf.length-W;tau++){let s=0;for(let i=0;i<W;i++){const x=buf[i]-buf[i+tau];s+=x*x}d[tau]=s}
+  let run=0;d[0]=1;for(let tau=1;tau<=tauMax;tau++){run+=d[tau];d[tau]=run?d[tau]*tau/run:1}
+  let tau=-1;for(let t=Math.max(2,tauMin);t<tauMax;t++){if(d[t]<.15){while(t+1<tauMax&&d[t+1]<d[t])t++;tau=t;break}}
+  if(tau<0)return -1;const x0=d[tau-1],x2=d[tau+1],den=2*(2*d[tau]-x2-x0);return sr/(den?tau+(x2-x0)/den:tau);
+}
+function viewTuner(){
+  let preset=store.get('tunerPreset','Violão / guitarra'),a4=store.get('a4',440),ctx=null,stream=null,raf=null,hist=[];
+  view.innerHTML='<div class="tuner"><h2 class="view">Afinador</h2><div class="row"><select id="pr" class="tool" aria-label="Instrumento">'+Object.keys(PRESETS).map(p=>'<option'+(p===preset?' selected':'')+'>'+p+'</option>').join('')+'</select>'+
+    '<select id="a4" class="tool" aria-label="Referência do Lá">'+[432,436,438,440,442,444].map(v=>'<option value="'+v+'"'+(v===a4?' selected':'')+'>Lá = '+v+' Hz</option>').join('')+'</select></div>'+
+    '<div class="strings" id="strs"></div><p class="note" id="nn"><span style="color:var(--incenso);font-size:.5em">♪</span></p><div class="hz" id="hz">Toque o botão e depois uma corda</div>'+
+    '<div class="meter" aria-hidden="true"><div class="scale"></div><div class="zero"></div><div class="needle" id="nd"></div></div><div class="cents" id="ct"></div>'+
+    (FRAMED?'<p class="hint">O microfone não fica disponível nesta janela. Abra o arquivo do app (Cifra Smart.html) no navegador para usar o afinador.</p>':'<div class="row"><button class="btn gold" id="go">Ligar microfone</button></div>')+'</div>';
+  const strs=()=>{$('#strs').innerHTML=PRESETS[preset].map(n=>'<span data-m="'+midiOf(n)+'">'+n.replace(/-?\d$/,'')+'</span>').join('')};strs();
+  $('#pr').onchange=e=>{preset=e.target.value;store.set('tunerPreset',preset);strs()};
+  $('#a4').onchange=e=>{a4=+e.target.value;store.set('a4',a4)};
+  const stop=()=>{cancelAnimationFrame(raf);if(stream)stream.getTracks().forEach(t=>t.stop());if(ctx)ctx.close();ctx=stream=null;$('#go')&&($('#go').textContent='Ligar microfone')};
+  if(FRAMED){cleanup=()=>{};return}
+  $('#go').onclick=async()=>{
+    if(ctx){stop();return}
+    try{stream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:false,noiseSuppression:false,autoGainControl:false}})}catch(e){$('#hz').textContent='Sem acesso ao microfone. Permita o microfone para esta página no navegador (ou abra o arquivo do app baixado).';return}
+    ctx=new (window.AudioContext||window.webkitAudioContext)();const src=ctx.createMediaStreamSource(stream);const an=ctx.createAnalyser();an.fftSize=4096;src.connect(an);
+    const buf=new Float32Array(an.fftSize);$('#go').textContent='Desligar microfone';let last=0;
+    const loop=ts=>{raf=requestAnimationFrame(loop);if(ts-last<70)return;last=ts;an.getFloatTimeDomainData(buf);const f=yin(buf,ctx.sampleRate);
+      if(f<0){return}
+      hist.push(f);if(hist.length>5)hist.shift();const fm=hist.slice().sort((a,b)=>a-b)[hist.length>>1];
+      const midi=69+12*Math.log2(fm/a4),n=Math.round(midi),cents=Math.round((midi-n)*100);
+      $('#nn').innerHTML=esc(SH[mod(n)])+'<sub>'+(Math.floor(n/12)-1)+'</sub>';$('#hz').textContent=fm.toFixed(1)+' Hz';
+      $('#ct').textContent=(cents>0?'+':'')+cents+' cents'+(Math.abs(cents)<=4?', afinado':cents<0?', suba':', desça');
+      const nd=$('#nd');nd.style.left='calc('+(50+Math.max(-50,Math.min(50,cents)))+'% - 3px)';nd.classList.toggle('ok',Math.abs(cents)<=4);
+      $$('#strs span').forEach(s=>s.classList.toggle('hit',+s.dataset.m===n));
+    };raf=requestAnimationFrame(loop);
+  };
+  cleanup=stop;
+}
+
+/* ====================== modal ====================== */
+function openModal(html,mount){const m=$('#modal');m.innerHTML='<div class="sheetbox" role="dialog" aria-modal="true">'+html+'</div>';m.hidden=false;m.onclick=e=>{if(e.target===m)closeModal()};mount&&mount(m);const f=$('input,select,textarea,button',m);f&&f.focus&&f.focus({preventScroll:true})}
+function askConfirm(msg,yes,label='Excluir'){openModal('<h3>Confirmar</h3><p>'+esc(msg)+'</p><div class="btns"><button class="btn gold" id="cy">'+esc(label)+'</button><button class="btn ghost" id="cn">Cancelar</button></div>',()=>{$('#cn').onclick=closeModal;$('#cy').onclick=()=>{closeModal();yes()}})}
+function closeModal(){const m=$('#modal');if(!m.hidden){m.hidden=true;m.innerHTML=''}}

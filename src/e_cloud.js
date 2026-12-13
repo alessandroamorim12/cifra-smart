@@ -1,0 +1,189 @@
+/* ====================== enviar músicas (PDF, Word, texto, MP3) ====================== */
+const AUDIO_EXT=/\.(mp3|m4a|wav|ogg|aac|flac)$/i;
+function viewUpload(){
+  let items=[],audios=[];const global=new Set();
+  view.innerHTML='<div class="page-pad"><h2 class="view">Enviar músicas</h2>'+
+    '<p class="hint">Envie arquivos em Word (.docx), PDF, texto (.txt) ou áudio (MP3). O app separa as músicas, lê título, artista, tom e cifra, e avisa quando a música já existe: nesse caso ela não é duplicada, só recebe os rótulos novos.</p>'+
+    '<label class="drop" id="drop"><input type="file" id="fi" multiple accept=".docx,.pdf,.txt,.cho,.chopro,.mp3,.m4a,.wav,.ogg,.aac,audio/*" hidden><b>Escolher arquivos</b><p>ou arraste para cá</p></label>'+
+    '<details style="margin-top:12px"><summary class="btn ghost" style="display:inline-block">Colar uma cifra</summary><div class="field" style="margin-top:10px"><textarea id="paste" spellcheck="false" style="min-height:30dvh" placeholder="Título\nArtista\nTom: G\n\nG          D\nLetra da música…"></textarea></div><button class="btn" id="readp">Ler texto colado</button></details>'+
+    '<div id="glob" hidden><h3 class="grp">Rótulos para todas as músicas deste envio</h3><div id="gcl"></div></div><div id="out"></div><div id="act"></div></div>';
+  const drop=$('#drop'),fi=$('#fi');
+  ['dragenter','dragover'].forEach(ev=>drop.addEventListener(ev,e=>{e.preventDefault();drop.classList.add('over')}));
+  ['dragleave','drop'].forEach(ev=>drop.addEventListener(ev,e=>{e.preventDefault();drop.classList.remove('over')}));
+  drop.addEventListener('drop',e=>handle([...e.dataTransfer.files]));
+  fi.onchange=()=>{handle([...fi.files]);fi.value=''};
+  $('#readp').onclick=()=>{const t=$('#paste').value;if(!t.trim())return;const lines=CSImport.parseTxt(t);addSongs('Texto colado',CSImport.segment(lines,'Sem título'),null)};
+  mountCloud($('#gcl'),global,true,()=>{});
+  async function handle(files){
+    for(const f of files){
+      if(AUDIO_EXT.test(f.name)||(f.type||'').startsWith('audio/')){audios.push({file:f,sid:guessSong(f.name)});continue}
+      const box=document.createElement('p');box.className='hint';box.textContent='Lendo '+f.name+'…';$('#out').appendChild(box);
+      try{const r=await CSImport.readFile(f);box.remove();addSongs(r.name,r.songs,f)}
+      catch(e){box.className='msg err';box.textContent=f.name+': '+(e.message||e)}
+    }
+    draw();
+  }
+  function guessSong(name){const n=norm(name.replace(/\.[^.]+$/,'')).replace(/[_-]+/g,' ');let best=null,sc=0;for(const s of SONGS){const t=norm(s.t);if(n.includes(t)&&t.length>sc){best=s.id;sc=t.length}}return best}
+  function addSongs(fname,songs,file){
+    const fileTags=CSImport.tagsFromText(fname);
+    const taken=new Set(cacheSongs.map(s=>s.id).concat(items.filter(x=>x.newId).map(x=>x.newId)));
+    for(const it of songs){
+      const [base,paren]=CSImport.splitTitle(it.title_full);
+      const tags=new Set(fileTags.concat(CSImport.tagsFromText(paren),paren?[]:CSImport.tagsFromText(base)).filter(t=>t!=='Adoração'||!paren));
+      const match=CSImport.findMatch(it,SONGS);
+      const lyric=it.raw.some(l=>l.trim()&&!CSImport.isChordLine(l));
+      items.push({file,fname,t:base,a:it.a,k:it.k,intro:it.intro,note:[it.note,paren&&!CSImport.tagsFromText(paren).length?paren:''].filter(Boolean).join('; '),raw:it.raw,prop:it.prop,tags,match,include:lyric,asNew:false,newId:CSImport.slugify(base,taken)});
+    }
+    $('#glob').hidden=false;draw();
+  }
+  function draw(){
+    const out=$('#out');
+    out.innerHTML=items.map((x,i)=>'<div class="up'+(x.include?'':' off')+'" data-i="'+i+'"><div class="hd"><input type="checkbox" class="inc"'+(x.include?' checked':'')+' aria-label="Incluir"><input type="text" class="ti" value="'+esc(x.t)+'" aria-label="Título">'+
+      (x.match&&!x.asNew?'<span class="st ref">Já existe: '+esc(x.match.t)+(x.match.a?', '+esc(x.match.a):'')+'</span>':'<span class="st nova">Nova</span>')+'</div>'+
+      '<div class="hd" style="margin-top:8px"><input type="text" class="ar" value="'+esc(x.a)+'" placeholder="Artista" aria-label="Artista" style="flex:1;min-width:140px"><input type="text" class="tm" value="'+esc(x.k)+'" placeholder="Tom" aria-label="Tom" style="width:80px"><span class="hint" style="margin:0">'+esc(x.fname)+'</span></div>'+
+      (x.match?'<label class="hint" style="display:block;margin:8px 0 0"><input type="checkbox" class="asn"'+(x.asNew?' checked':'')+'> É outra música (ou outra versão): salvar como nova</label>':'')+
+      '<div class="cl" style="margin-top:6px"></div><details><summary class="hint" style="cursor:pointer;margin:0">Ver cifra lida ('+x.raw.length+' linhas)'+(x.prop>2?', alinhamento recalculado':'')+'</summary><pre>'+esc(x.raw.slice(0,60).join('\n'))+'</pre></details></div>').join('')+
+      audios.map((x,i)=>'<div class="up" data-a="'+i+'"><div class="hd"><b>♪ '+esc(x.file.name)+'</b><span class="hint" style="margin:0">áudio de referência</span></div><div class="hd" style="margin-top:8px"><input type="text" class="as" placeholder="Buscar a música deste áudio" aria-label="Buscar música"><select class="ass" aria-label="Música">'+audioOptions(x.sid,'')+'</select></div></div>').join('');
+    $$('.up[data-i]',out).forEach(el=>{const x=items[+el.dataset.i];
+      $('.inc',el).onchange=e=>{x.include=e.target.checked;el.classList.toggle('off',!x.include);act()};
+      $('.ti',el).oninput=e=>x.t=e.target.value;$('.ar',el).oninput=e=>x.a=e.target.value;$('.tm',el).oninput=e=>x.k=e.target.value;
+      const asn=$('.asn',el);if(asn)asn.onchange=e=>{x.asNew=e.target.checked;draw()};
+      mountCloud($('.cl',el),x.tags,false);
+    });
+    $$('.up[data-a]',out).forEach(el=>{const x=audios[+el.dataset.a];const s=$('.ass',el);s.onchange=()=>{x.sid=s.value||null;act()};$('.as',el).oninput=e=>{s.innerHTML=audioOptions(x.sid,e.target.value)}});
+    act();
+  }
+  function audioOptions(sel,q){const ws=norm(q).split(/\s+/).filter(Boolean);const list=SONGS.filter(s=>s.id===sel||ws.every(w=>norm(s.t+' '+s.a).includes(w))).slice(0,80);return'<option value="">Escolha a música</option>'+list.map(s=>'<option value="'+esc(s.id)+'"'+(s.id===sel?' selected':'')+'>'+esc(s.t)+(s.a?' ('+esc(s.a)+')':'')+'</option>').join('')}
+  function act(){
+    const inc=items.filter(x=>x.include);const nNew=inc.filter(x=>!x.match||x.asNew).length,nRef=inc.length-nNew,nAud=audios.filter(x=>x.sid).length;
+    $('#act').innerHTML=(items.length||audios.length)?'<div class="msg">'+[nNew?nNew+' música'+(nNew>1?'s':'')+' nova'+(nNew>1?'s':''):'',nRef?nRef+' já existente'+(nRef>1?'s':'')+' (só recebe'+(nRef>1?'m':'')+' os rótulos)':'',nAud?nAud+' áudio'+(nAud>1?'s':''):''].filter(Boolean).join(', ')+'.</div><div class="prog" hidden><i></i></div><div class="btns"><button class="btn gold" id="go"'+(nNew+nRef+nAud?'':' disabled')+'>Salvar no acervo</button><button class="btn ghost" id="clr">Limpar</button></div>':'';
+    if($('#clr'))$('#clr').onclick=()=>{items=[];audios=[];global.clear();viewUpload()};
+    if($('#go'))$('#go').onclick=save;
+  }
+  async function save(){
+    if(!navigator.onLine){toast('Sem internet: conecte-se para salvar no acervo');return}
+    const go=$('#go');go.disabled=true;const pr=$('.prog');pr.hidden=false;const bar=$('i',pr);
+    const inc=items.filter(x=>x.include);const g=[...global];
+    const news=[],refs=new Map();
+    for(const x of inc){const tags=sortTags([...new Set([...x.tags,...g])]);
+      if(x.match&&!x.asNew){const m=refs.get(x.match.id)||Object.assign({},x.match,{tags:[...(x.match.tags||[])]});for(const t of tags)if(!m.tags.includes(t))m.tags.push(t);m.tags=sortTags(m.tags);refs.set(m.id,m)}
+      else{const review=[];if(x.prop>2)review.push('fonte proporcional no original: alinhamento recalculado');if(!x.k)review.push('tom não informado');
+        news.push({id:x.newId,t:x.t.trim()||'Sem título',a:x.a.trim(),k:x.k.trim(),intro:x.intro,note:x.note,raw:x.raw,tags:tags.length?tags:['Outros momentos'],c:null,review,src:x.fname,isNew:true})}}
+    const files=[...new Set(inc.map(x=>x.file).filter(Boolean))];
+    const steps=files.length+(news.length?1:0)+(refs.size?1:0)+audios.filter(x=>x.sid).length;let done=0;const tick=()=>{done++;bar.style.width=Math.round(done/Math.max(1,steps)*100)+'%'};
+    try{
+      for(const f of files){try{await be.uploadOriginal(f)}catch(e){}tick()}
+      if(news.length){await be.saveSongs(news);tick()}
+      if(refs.size){await be.saveSongs([...refs.values()]);tick()}
+      for(const a of audios.filter(x=>x.sid)){await be.uploadAudio(a.sid,a.file);tick()}
+      const now=new Date().toISOString();mergeSongs(news.concat([...refs.values()]).map(s=>{const o=Object.assign({},s,{upd:now});delete o.isNew;return o}));
+      toast('Acervo atualizado: '+news.length+' nova'+(news.length===1?'':'s')+', '+refs.size+' com rótulos novos');
+      items=[];audios=[];location.hash=news.length===1?'#/m/'+news[0].id:'#/';
+    }catch(e){go.disabled=false;toast(errMsg(e))}
+  }
+}
+
+/* ====================== administração ====================== */
+async function viewAdmin(){
+  view.innerHTML='<div class="page-pad"><h2 class="view">Administração</h2><h3 class="grp">Pessoas</h3><div id="us" class="users"><p class="hint">Carregando…</p></div>'+
+    '<h3 class="grp">Acervo</h3><p class="hint">'+SONGS.length+' músicas na nuvem. Para carregar o acervo inicial (caderno ASP e músicas da missa), escolha o arquivo <b>acervo-inicial.json</b> da pasta do projeto. Músicas que já existem não são sobrescritas.</p>'+
+    '<div class="btns"><label class="btn gold">Importar acervo (.json)<input type="file" id="ia" accept=".json,application/json" hidden></label><button class="btn ghost" id="ea">Exportar cópia de segurança</button></div><div id="ip"></div></div>';
+  $('#ia').onchange=e=>importAcervo(e.target.files[0]);
+  $('#ea').onclick=()=>download('cifra-smart-backup-'+today()+'.json',JSON.stringify({app:'cifra-smart',v:2,songs:SONGS.map(s=>({id:s.id,t:s.t,a:s.a,k:s.k,intro:s.intro,note:s.note,raw:s.raw,tags:s.tags,c:s.c,review:s.review,src:s.src})),setlists:setlists.filter(s=>!s.del).map(s=>Object.assign({},s,{owner:undefined}))}));
+  let list=[];
+  const draw=()=>{
+    const pend=list.filter(p=>p.status==='pendente'),ok=list.filter(p=>p.status==='aprovado'),blk=list.filter(p=>p.status==='bloqueado');
+    const row=(p,acts)=>'<div class="u" data-id="'+p.id+'"><div><b>'+esc(p.nome||'(sem nome)')+'</b> <span class="pill">'+({musico:'Músico',editor:'Editor',admin:'Administrador'}[p.papel]||p.papel)+'</span><div class="e">'+esc(p.email||'')+'</div></div><div class="acts">'+acts+'</div></div>';
+    $('#us').innerHTML=(pend.length?'<p class="hint"><b>Aguardando aprovação</b></p>'+pend.map(p=>row(p,'<button class="btn gold" data-ap="musico">Aprovar como músico</button><button class="btn" data-ap="editor">Como editor</button><button class="btn ghost danger" data-st="bloqueado">Recusar</button>')).join(''):'<p class="hint">Ninguém aguardando aprovação.</p>')+
+      (ok.length?'<p class="hint" style="margin-top:16px"><b>Com acesso</b> (músico toca e monta repertórios; editor também envia e edita músicas)</p>'+ok.map(p=>row(p,p.id===PERFIL.id?'<span class="hint" style="margin:0">você</span>':'<select data-pp aria-label="Papel"><option value="musico"'+(p.papel==='musico'?' selected':'')+'>Músico</option><option value="editor"'+(p.papel==='editor'?' selected':'')+'>Editor</option><option value="admin"'+(p.papel==='admin'?' selected':'')+'>Administrador</option></select><button class="btn ghost danger" data-st="bloqueado">Bloquear</button>')).join(''):'')+
+      (blk.length?'<p class="hint" style="margin-top:16px"><b>Bloqueados</b></p>'+blk.map(p=>row(p,'<button class="btn" data-st="aprovado">Reativar</button>')).join(''):'');
+    $$('#us .u').forEach(el=>{const id=el.dataset.id;const up=async patch=>{try{await be.updatePerfil(id,patch);Object.assign(list.find(x=>x.id===id),patch);draw();toast('Atualizado')}catch(e){toast(errMsg(e))}};
+      $$('[data-ap]',el).forEach(b=>b.onclick=()=>up({status:'aprovado',papel:b.dataset.ap}));
+      $$('[data-st]',el).forEach(b=>b.onclick=()=>up({status:b.dataset.st}));
+      const pp=$('[data-pp]',el);if(pp)pp.onchange=()=>up({papel:pp.value});
+    });
+  };
+  try{list=await be.perfis();draw()}catch(e){$('#us').innerHTML='<p class="msg err">'+esc(errMsg(e))+'</p>'}
+}
+async function importAcervo(f){
+  if(!f)return;const ip=$('#ip');ip.innerHTML='<div class="prog"><i></i></div><p class="hint" id="ipt">Lendo arquivo…</p>';
+  try{
+    const d=JSON.parse(await f.text());const songs=(d.songs||[]).map(s=>Object.assign({tags:[],review:[],intro:'',note:''},s,{isNew:true}));
+    const bar=$('#ip i');let done=0;
+    for(let i=0;i<songs.length;i+=100){await be.saveSongs(songs.slice(i,i+100),true);done+=Math.min(100,songs.length-i);bar.style.width=Math.round(done/songs.length*90)+'%';$('#ipt').textContent=done+' de '+songs.length+' músicas…'}
+    for(const s of d.setlists||[]){await be.saveSet(Object.assign({},s,{owner:PERFIL.id}),true)}
+    bar.style.width='100%';$('#ipt').textContent='Importação concluída. Atualizando…';
+    songsSync=null;store.set('songsSync',null);await syncAll(true);
+    $('#ipt').textContent='Pronto: '+SONGS.length+' músicas no acervo.';toast('Acervo importado');
+  }catch(e){ip.innerHTML='<p class="msg err">'+esc(errMsg(e))+'</p>'}
+}
+
+/* ====================== conta ====================== */
+function paintAccount(){const b=$('#conta');if(!b||!PERFIL)return;b.textContent=((PERFIL.nome||PERFIL.email||'?').trim()[0]||'?').toUpperCase();b.title=PERFIL.nome||PERFIL.email||''}
+function openAccount(){
+  const p=PERFIL||{};
+  openModal('<h3>'+esc(p.nome||'Minha conta')+'</h3><p class="hint">'+esc(p.email||'')+'<br>'+({musico:'Músico',editor:'Editor',admin:'Administrador'}[p.papel]||'')+(navigator.onLine?'':', sem internet agora')+'</p>'+
+    (canEdit()?'<button class="opt" data-go="#/enviar"><span>Enviar músicas</span><small>PDF, Word, texto ou MP3</small></button><button class="opt" id="nm"><span>Nova música</span><small>digitar ou colar</small></button>':'')+
+    (isAdmin()?'<button class="opt" data-go="#/admin"><span>Administração</span><small>aprovar pessoas, importar acervo</small></button>':'')+
+    '<button class="opt" id="sy"><span>Atualizar agora</span><small>buscar músicas e repertórios novos</small></button>'+
+    '<button class="opt" id="ex"><span>Exibição</span><small>notação, acidentes, tamanho</small></button>'+
+    '<button class="opt" id="out"><span>Sair</span></button>',
+  m=>{$$('[data-go]',m).forEach(b=>b.onclick=()=>{closeModal();location.hash=b.dataset.go});
+    if($('#nm'))$('#nm').onclick=()=>{closeModal();openEditor(null)};
+    $('#sy').onclick=async()=>{closeModal();toast('Atualizando…');await syncAll();toast('Atualizado')};
+    $('#ex').onclick=()=>{closeModal();pickDisplay(()=>{})};
+    $('#out').onclick=async()=>{closeModal();await be.signOut();PERFIL=null;store.del('perfil');showGate('entrar')};
+  });
+}
+
+/* ====================== entrada: login, cadastro, aprovação ====================== */
+function showGate(mode,info){
+  $('#app').hidden=true;const g=$('#gate');g.hidden=false;
+  const head='<img class="logo" src="'+IMG.logo+'" alt="Cifra Smart">';
+  const forms={
+    entrar:'<h1>Entrar</h1><p class="sub">Cifras, repertórios e missas do ministério</p><form id="f"><div class="field"><label for="em">E-mail</label><input id="em" type="email" autocomplete="email" required></div><div class="field"><label for="pw">Senha</label><input id="pw" type="password" autocomplete="current-password" required minlength="6"></div><button class="btn gold">Entrar</button></form><div class="links"><button id="toCad">Criar conta</button><button id="toEsq">Esqueci minha senha</button></div>',
+    criar:'<h1>Criar conta</h1><p class="sub">O coordenador do ministério aprova o seu acesso</p><form id="f"><div class="field"><label for="nm">Nome</label><input id="nm" autocomplete="name" required></div><div class="field"><label for="em">E-mail</label><input id="em" type="email" autocomplete="email" required></div><div class="field"><label for="pw">Senha (mínimo 6 caracteres)</label><input id="pw" type="password" autocomplete="new-password" required minlength="6"></div><button class="btn gold">Criar conta</button></form><div class="links"><button id="toEnt">Já tenho conta</button></div>',
+    esqueci:'<h1>Recuperar senha</h1><p class="sub">Enviamos um link para criar uma senha nova</p><form id="f"><div class="field"><label for="em">E-mail</label><input id="em" type="email" autocomplete="email" required></div><button class="btn gold">Enviar link</button></form><div class="links"><button id="toEnt">Voltar</button></div>',
+    nova:'<h1>Nova senha</h1><p class="sub">Escolha a senha que vai usar daqui para frente</p><form id="f"><div class="field"><label for="pw">Nova senha (mínimo 6 caracteres)</label><input id="pw" type="password" autocomplete="new-password" required minlength="6"></div><button class="btn gold">Salvar senha</button></form>',
+    pendente:'<h1>Cadastro recebido</h1><p class="sub">Falta o coordenador do ministério aprovar o seu acesso. Assim que aprovar, é só entrar de novo.</p><button class="btn gold" id="chk">Verificar de novo</button><div class="links"><button id="sair">Sair</button></div>',
+    bloqueado:'<h1>Acesso não liberado</h1><p class="sub">Fale com o coordenador do ministério.</p><div class="links"><button id="sair">Sair</button></div>'
+  };
+  g.innerHTML='<div class="card">'+head+(forms[mode]||forms.entrar)+'<div id="gm">'+(info?'<div class="msg">'+info+'</div>':'')+'</div></div>';
+  const msg=(t,err)=>{$('#gm').innerHTML='<div class="msg'+(err?' err':'')+'">'+t+'</div>'};
+  const on=(id,fn)=>{const el=$('#'+id,g);if(el)el.onclick=fn};
+  on('toCad',()=>showGate('criar'));on('toEsq',()=>showGate('esqueci'));on('toEnt',()=>showGate('entrar'));
+  on('sair',async()=>{await be.signOut();PERFIL=null;store.del('perfil');showGate('entrar')});
+  on('chk',()=>start());
+  const f=$('#f',g);if(!f)return;
+  f.onsubmit=async e=>{e.preventDefault();const btn=$('button',f);btn.disabled=true;
+    try{
+      if(mode==='entrar'){await be.signIn($('#em').value.trim(),$('#pw').value);await start()}
+      else if(mode==='criar'){const r=await be.signUp($('#nm').value.trim(),$('#em').value.trim(),$('#pw').value);
+        if(r&&r.session)await start();else showGate('entrar','Conta criada. Enviamos um e-mail de confirmação para <b>'+esc($('#em').value.trim())+'</b>: abra o link e depois entre aqui. O coordenador também precisa aprovar o seu acesso.')}
+      else if(mode==='esqueci'){await be.reset($('#em').value.trim());msg('Se o e-mail tiver cadastro, o link chega em alguns minutos. Confira também o spam.')}
+      else if(mode==='nova'){await be.newPassword($('#pw').value);recovering=false;toast('Senha alterada');await start()}
+    }catch(err){msg(esc(errMsg(err)),true)}
+    btn.disabled=false;
+  };
+}
+function enterApp(){
+  $('#gate').hidden=true;$('#app').hidden=false;paintAccount();setOffline();route();
+}
+let recovering=false;
+async function start(){
+  if(recovering){showGate('nova');return}
+  let sess=null;try{sess=await be.session()}catch(e){}
+  if(!sess){if(PERFIL&&PERFIL.status==='aprovado'&&!navigator.onLine){enterApp();return}showGate('entrar');return}
+  if(navigator.onLine){try{const p=await be.perfil();if(p){PERFIL=p;store.set('perfil',p)}}catch(e){if(!PERFIL){showGate('entrar','<span>'+esc(errMsg(e))+'</span>');return}}}
+  if(!PERFIL){showGate('entrar');return}
+  if(PERFIL.status==='sem-perfil'){showGate('entrar','Este e-mail não tem cadastro no Cifra Smart. Use “Criar conta”.');await be.signOut();return}
+  if(PERFIL.status==='pendente'){showGate('pendente');return}
+  if(PERFIL.status==='bloqueado'){showGate('bloqueado');return}
+  enterApp();
+  await syncAll();
+}
+$('#conta').onclick=openAccount;
+be=makeBackend();
+be.onAuth(ev=>{if(ev==='PASSWORD_RECOVERY'){recovering=true;showGate('nova')}if(ev==='USER_UPDATED')recovering=false});
+if('serviceWorker' in navigator&&location.protocol==='https:')navigator.serviceWorker.register('sw.js').catch(()=>{});
+start();

@@ -1,0 +1,113 @@
+'use strict';
+/* Cifra Smart, versão com login e nuvem (Supabase). */
+/* ====================== configuração ====================== */
+const CFG={url:'https://dqjgzmscwdptnthykrnc.supabase.co',key:'sb_publishable_Yda9wT-poNpBhruXqet22Q_br8NWyCe',bucket:'cifra-smart'};
+const APP_URL=location.origin+location.pathname.replace(/index\.html$/,'');
+const IMG={logo:'assets/marca/logo-560.webp',wm:'assets/marca/wordmark-claro-72.webp'};
+(new Image()).src=IMG.logo;
+
+/* ====================== utilidades ====================== */
+const $=(s,r=document)=>r.querySelector(s), $$=(s,r=document)=>[...r.querySelectorAll(s)];
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const norm=s=>String(s||'').normalize('NFD').replace(/[̀-ͯ]/g,'').toLowerCase();
+const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,7);
+const FRAMED=(()=>{try{return window.self!==window.top}catch(e){return true}})();
+const mem={};
+const store={
+  get(k,d){try{const v=localStorage.getItem('cs.'+k);return v?JSON.parse(v):d}catch(e){return k in mem?mem[k]:d}},
+  set(k,v){mem[k]=v;try{localStorage.setItem('cs.'+k,JSON.stringify(v))}catch(e){}},
+  del(k){delete mem[k];try{localStorage.removeItem('cs.'+k)}catch(e){}}
+};
+function toast(msg){const t=document.createElement('div');t.className='toast';t.textContent=msg;document.body.appendChild(t);setTimeout(()=>t.remove(),2600);}
+function download(name,text,type='application/json'){const b=new Blob([text],{type});const a=document.createElement('a');a.href=URL.createObjectURL(b);a.download=name;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},500);}
+const today=()=>{const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')};
+const safeName=s=>String(s).normalize('NFKD').replace(/[̀-ͯ]/g,'').replace(/[^\w.\-]+/g,'_').slice(0,80);
+const errMsg=e=>{const m=String((e&&(e.message||e.error_description))||e||'Erro');
+  if(/Invalid login credentials/i.test(m))return'E-mail ou senha incorretos.';
+  if(/Email not confirmed/i.test(m))return'Confirme o seu e-mail pelo link que enviamos e tente de novo.';
+  if(/User already registered/i.test(m))return'Este e-mail já tem cadastro. Use Entrar ou Esqueci minha senha.';
+  if(/Password should be at least/i.test(m))return'A senha precisa ter pelo menos 6 caracteres.';
+  if(/rate limit|too many/i.test(m))return'Muitas tentativas seguidas. Espere alguns minutos e tente de novo.';
+  if(/Failed to fetch|NetworkError|network/i.test(m))return'Sem conexão com a internet.';
+  if(/row-level security|permission denied/i.test(m))return'Seu usuário não tem permissão para isso.';
+  return m;};
+
+/* ====================== dados locais ====================== */
+const CATS=['Nossa Senhora','Animação','Espírito Santo','Entrega e Momentos','Adoração','Cura e Libertação','Canções de Família'];
+const DEFAULT_TAGS=[['Aspersão','missa',1],['Entrada','missa',2],['Ato Penitencial','missa',3],['Glória','missa',4],['Salmo','missa',5],['Aclamação','missa',6],['Ofertório','missa',7],['Santo','missa',8],['Amém','missa',9],['Pai Nosso','missa',10],['Paz','missa',11],['Cordeiro de Deus','missa',12],['Comunhão','missa',13],['Ação de Graças','missa',14],['Final','missa',15],
+  ['Nossa Senhora','categoria',20],['Animação','categoria',21],['Espírito Santo','categoria',22],['Entrega e Momentos','categoria',23],['Adoração','categoria',24],['Cura e Libertação','categoria',25],['Canções de Família','categoria',26],['Outros momentos','categoria',27],
+  ['Bênção','outro',40],['Consagração','outro',41],['Coroação de Nossa Senhora','outro',42],['Sacerdote','outro',43],['Advento','tempo',60],['Natal','tempo',61],['Quaresma','tempo',62],['Páscoa','tempo',63],['Pentecostes','tempo',64]].map(([nome,grupo,ordem])=>({nome,grupo,ordem}));
+let prefs=Object.assign({notation:'br',acc:'auto',zoom:1,expand:false},store.get('prefs',{}));
+let songState=store.get('songState',{});
+let cacheSongs=store.get('songs',[]), songsSync=store.get('songsSync',null);
+let setlists=store.get('sets',[]), pendingSets=store.get('pendingSets',[]);
+let TAGS=store.get('tags',DEFAULT_TAGS), PERFIL=store.get('perfil',null);
+let SONGS=[],byId=new Map();
+function refreshSongs(){SONGS=cacheSongs.filter(s=>!s.del).sort((a,b)=>a.t.localeCompare(b.t,'pt-BR'));byId=new Map(SONGS.map(s=>[s.id,s]));}
+refreshSongs();
+const savePrefs=()=>store.set('prefs',prefs);
+const canEdit=()=>!!PERFIL&&PERFIL.status==='aprovado'&&(PERFIL.papel==='editor'||PERFIL.papel==='admin');
+const isAdmin=()=>!!PERFIL&&PERFIL.status==='aprovado'&&PERFIL.papel==='admin';
+const canEditSet=sl=>!!PERFIL&&(sl.owner===PERFIL.id||!sl.owner||canEdit());
+const tagOrder=t=>{const x=TAGS.find(g=>g.nome===t);return x?x.ordem:500};
+const sortTags=a=>a.slice().sort((x,y)=>tagOrder(x)-tagOrder(y)||x.localeCompare(y,'pt-BR'));
+
+/* ====================== banco (Supabase) ====================== */
+const toSong=r=>({id:r.id,t:r.titulo,a:r.artista||'',k:r.tom||'',intro:r.intro||'',note:r.nota||'',raw:r.cifra||[],tags:r.rotulos||[],c:r.categoria||null,review:r.revisar||[],src:r.origem||'',rev:r.rev,upd:r.atualizado_em,del:!!r.excluido});
+const toRow=s=>({id:s.id,titulo:s.t,artista:s.a||'',tom:s.k||'',intro:s.intro||'',nota:s.note||'',cifra:s.raw||[],rotulos:s.tags||[],categoria:s.c||null,revisar:s.review||[],origem:s.src||null,excluido:!!s.del});
+const toSet=r=>({id:r.id,name:r.nome,date:r.data,type:r.tipo,items:r.itens||[],owner:r.criado_por,upd:r.atualizado_em,del:!!r.excluido});
+const fromSet=s=>({id:s.id,nome:s.name,data:s.date||null,tipo:s.type||null,itens:s.items||[],excluido:!!s.del});
+function makeBackend(){
+  if(window.CS_TEST_BACKEND)return window.CS_TEST_BACKEND;
+  const sb=window.supabase.createClient(CFG.url,CFG.key,{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:true,storageKey:'cs.auth'}});
+  const ok=({data,error})=>{if(error)throw error;return data};
+  return{
+    async session(){return ok(await sb.auth.getSession()).session},
+    onAuth(cb){sb.auth.onAuthStateChange((ev,s)=>cb(ev,s))},
+    async signIn(email,pw){return ok(await sb.auth.signInWithPassword({email,password:pw})).session},
+    async signUp(nome,email,pw){return ok(await sb.auth.signUp({email,password:pw,options:{data:{app:'cifra-smart',nome},emailRedirectTo:APP_URL}}))},
+    async signOut(){try{await sb.auth.signOut()}catch(e){}},
+    async reset(email){ok(await sb.auth.resetPasswordForEmail(email,{redirectTo:APP_URL}))},
+    async newPassword(pw){ok(await sb.auth.updateUser({password:pw}))},
+    async perfil(){const u=ok(await sb.auth.getUser()).user;if(!u)return null;const p=ok(await sb.from('cs_perfis').select('*').eq('id',u.id).maybeSingle());return p||{id:u.id,email:u.email,status:'sem-perfil',papel:'musico'}},
+    async songs(since){let all=[];for(let from=0;;from+=1000){let q=sb.from('cs_musicas').select('*').order('id').range(from,from+999);if(since)q=q.gt('atualizado_em',since);const d=ok(await q);all=all.concat(d);if(d.length<1000)break}return all.map(toSong)},
+    async saveSongs(list,ignore){const uidv=PERFIL&&PERFIL.id;for(let i=0;i<list.length;i+=100){const rows=list.slice(i,i+100).map(s=>Object.assign(toRow(s),s.isNew?{criado_por:uidv}:{}));ok(await sb.from('cs_musicas').upsert(rows,ignore?{onConflict:'id',ignoreDuplicates:true}:{onConflict:'id'}))}},
+    async sets(){return ok(await sb.from('cs_repertorios').select('*').eq('excluido',false)).map(toSet)},
+    async saveSet(s,ignore){const row=fromSet(s);if(!s.owner)row.criado_por=PERFIL&&PERFIL.id;else row.criado_por=s.owner;ok(await sb.from('cs_repertorios').upsert(row,ignore?{onConflict:'id',ignoreDuplicates:true}:{onConflict:'id'}))},
+    async tags(){return ok(await sb.from('cs_rotulos').select('*').order('ordem'))},
+    async addTag(nome,grupo){const r=await sb.from('cs_rotulos').insert({nome,grupo:grupo||'outro',ordem:200});if(r.error&&!/duplicate/i.test(r.error.message))throw r.error},
+    async audios(id){return ok(await sb.from('cs_audios').select('*').eq('musica_id',id).order('criado_em'))},
+    async uploadAudio(id,file){const path='audios/'+id+'/'+Date.now()+'-'+safeName(file.name);ok(await sb.storage.from(CFG.bucket).upload(path,file,{contentType:file.type||'audio/mpeg'}));ok(await sb.from('cs_audios').insert({musica_id:id,caminho:path,titulo:file.name.replace(/\.[^.]+$/,''),criado_por:PERFIL&&PERFIL.id}))},
+    async audioUrl(path){return ok(await sb.storage.from(CFG.bucket).createSignedUrl(path,3600)).signedUrl},
+    async deleteAudio(a){await sb.storage.from(CFG.bucket).remove([a.caminho]);ok(await sb.from('cs_audios').delete().eq('id',a.id))},
+    async uploadOriginal(file){const path='originais/'+today()+'-'+Date.now()+'-'+safeName(file.name);await sb.storage.from(CFG.bucket).upload(path,file,{contentType:file.type||'application/octet-stream'})},
+    async perfis(){return ok(await sb.from('cs_perfis').select('*').order('criado_em',{ascending:false}))},
+    async updatePerfil(id,patch){ok(await sb.from('cs_perfis').update(patch).eq('id',id))}
+  };
+}
+let be=null;
+
+/* ====================== sincronização ====================== */
+let syncing=false;
+function setOffline(){const off=!navigator.onLine;const el=$('#offline');if(el)el.hidden=!off;}
+window.addEventListener('online',()=>{setOffline();syncAll()});window.addEventListener('offline',setOffline);
+function mergeSongs(list){const m=new Map(cacheSongs.map(s=>[s.id,s]));let max=songsSync;for(const s of list){m.set(s.id,s);if(!max||s.upd>max)max=s.upd}cacheSongs=[...m.values()];songsSync=max;store.set('songs',cacheSongs);store.set('songsSync',songsSync);refreshSongs();}
+async function pushSet(sl){try{await be.saveSet(sl);pendingSets=pendingSets.filter(id=>id!==sl.id)}catch(e){if(!pendingSets.includes(sl.id))pendingSets.push(sl.id)}store.set('pendingSets',pendingSets);}
+function saveSets(sl){store.set('sets',setlists);if(sl){sl.upd=new Date().toISOString();store.set('sets',setlists);pushSet(sl)}}
+async function syncAll(quiet){
+  if(syncing||!navigator.onLine||!be)return;syncing=true;
+  try{
+    const p=await be.perfil();if(p){PERFIL=p;store.set('perfil',p);paintAccount()}
+    if(!p||p.status!=='aprovado'){syncing=false;return}
+    for(const id of pendingSets.slice()){const sl=setlists.find(x=>x.id===id);if(sl)await pushSet(sl)}
+    const [songs,sets,tags]=await Promise.all([be.songs(songsSync),be.sets(),be.tags().catch(()=>null)]);
+    if(songs.length)mergeSongs(songs);
+    const local=new Map(setlists.map(s=>[s.id,s]));
+    setlists=sets.map(s=>pendingSets.includes(s.id)&&local.get(s.id)?local.get(s.id):s).concat(setlists.filter(s=>pendingSets.includes(s.id)&&!sets.some(x=>x.id===s.id)));
+    store.set('sets',setlists);
+    if(tags&&tags.length){TAGS=tags;store.set('tags',TAGS)}
+    const r=(location.hash.slice(2).split('/')[0]||'');
+    if(!quiet&&['','missa','r'].includes(r.split('?')[0])&&$('#modal').hidden)route();
+  }catch(e){console.warn('sync',e)}
+  syncing=false;
+}
