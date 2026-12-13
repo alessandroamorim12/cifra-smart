@@ -69,6 +69,7 @@ function makeBackend(){
     async signOut(){try{await sb.auth.signOut()}catch(e){}},
     async reset(email){ok(await sb.auth.resetPasswordForEmail(email,{redirectTo:APP_URL}))},
     async newPassword(pw){ok(await sb.auth.updateUser({password:pw}))},
+    async entrar(nome){return ok(await sb.rpc('cs_entrar',{p_nome:nome||''}))},
     async perfil(){const u=ok(await sb.auth.getUser()).user;if(!u)return null;const p=ok(await sb.from('cs_perfis').select('*').eq('id',u.id).maybeSingle());return p||{id:u.id,email:u.email,status:'sem-perfil',papel:'musico'}},
     async songs(since){let all=[];for(let from=0;;from+=1000){let q=sb.from('cs_musicas').select('*').order('id').range(from,from+999);if(since)q=q.gt('atualizado_em',since);const d=ok(await q);all=all.concat(d);if(d.length<1000)break}return all.map(toSong)},
     async saveSongs(list,ignore){const uidv=PERFIL&&PERFIL.id;for(let i=0;i<list.length;i+=100){const rows=list.slice(i,i+100).map(s=>Object.assign(toRow(s),s.isNew?{criado_por:uidv}:{}));ok(await sb.from('cs_musicas').upsert(rows,ignore?{onConflict:'id',ignoreDuplicates:true}:{onConflict:'id'}))}},

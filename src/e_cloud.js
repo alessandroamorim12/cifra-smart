@@ -158,7 +158,8 @@ function showGate(mode,info){
   f.onsubmit=async e=>{e.preventDefault();const btn=$('button',f);btn.disabled=true;
     try{
       if(mode==='entrar'){await be.signIn($('#em').value.trim(),$('#pw').value);await start()}
-      else if(mode==='criar'){const r=await be.signUp($('#nm').value.trim(),$('#em').value.trim(),$('#pw').value);
+      else if(mode==='criar'){store.set('nome',$('#nm').value.trim());const r=await be.signUp($('#nm').value.trim(),$('#em').value.trim(),$('#pw').value);
+        if(r&&r.user&&Array.isArray(r.user.identities)&&!r.user.identities.length){showGate('entrar','Este e-mail já tem conta neste servidor. Entre com a senha que você já usa nele, ou toque em “Esqueci minha senha”.');return}
         if(r&&r.session)await start();else showGate('entrar','Conta criada. Enviamos um e-mail de confirmação para <b>'+esc($('#em').value.trim())+'</b>: abra o link e depois entre aqui. O coordenador também precisa aprovar o seu acesso.')}
       else if(mode==='esqueci'){await be.reset($('#em').value.trim());msg('Se o e-mail tiver cadastro, o link chega em alguns minutos. Confira também o spam.')}
       else if(mode==='nova'){await be.newPassword($('#pw').value);recovering=false;toast('Senha alterada');await start()}
@@ -176,7 +177,8 @@ async function start(){
   if(!sess){if(PERFIL&&PERFIL.status==='aprovado'&&!navigator.onLine){enterApp();return}showGate('entrar');return}
   if(navigator.onLine){try{const p=await be.perfil();if(p){PERFIL=p;store.set('perfil',p)}}catch(e){if(!PERFIL){showGate('entrar','<span>'+esc(errMsg(e))+'</span>');return}}}
   if(!PERFIL){showGate('entrar');return}
-  if(PERFIL.status==='sem-perfil'){showGate('entrar','Este e-mail não tem cadastro no Cifra Smart. Use “Criar conta”.');await be.signOut();return}
+  if(PERFIL.status==='sem-perfil'){try{const p=await be.entrar(store.get('nome','')||'');if(p&&p.id){PERFIL=p;store.set('perfil',p)}}catch(e){showGate('entrar','<span>'+esc(errMsg(e))+'</span>');return}}
+  if(PERFIL.status==='sem-perfil'){showGate('entrar','Não foi possível liberar o acesso desta conta. Tente de novo.');return}
   if(PERFIL.status==='pendente'){showGate('pendente');return}
   if(PERFIL.status==='bloqueado'){showGate('bloqueado');return}
   enterApp();

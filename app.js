@@ -70,6 +70,7 @@ function makeBackend(){
     async signOut(){try{await sb.auth.signOut()}catch(e){}},
     async reset(email){ok(await sb.auth.resetPasswordForEmail(email,{redirectTo:APP_URL}))},
     async newPassword(pw){ok(await sb.auth.updateUser({password:pw}))},
+    async entrar(nome){return ok(await sb.rpc('cs_entrar',{p_nome:nome||''}))},
     async perfil(){const u=ok(await sb.auth.getUser()).user;if(!u)return null;const p=ok(await sb.from('cs_perfis').select('*').eq('id',u.id).maybeSingle());return p||{id:u.id,email:u.email,status:'sem-perfil',papel:'musico'}},
     async songs(since){let all=[];for(let from=0;;from+=1000){let q=sb.from('cs_musicas').select('*').order('id').range(from,from+999);if(since)q=q.gt('atualizado_em',since);const d=ok(await q);all=all.concat(d);if(d.length<1000)break}return all.map(toSong)},
     async saveSongs(list,ignore){const uidv=PERFIL&&PERFIL.id;for(let i=0;i<list.length;i+=100){const rows=list.slice(i,i+100).map(s=>Object.assign(toRow(s),s.isNew?{criado_por:uidv}:{}));ok(await sb.from('cs_musicas').upsert(rows,ignore?{onConflict:'id',ignoreDuplicates:true}:{onConflict:'id'}))}},
@@ -894,7 +895,8 @@ function showGate(mode,info){
   f.onsubmit=async e=>{e.preventDefault();const btn=$('button',f);btn.disabled=true;
     try{
       if(mode==='entrar'){await be.signIn($('#em').value.trim(),$('#pw').value);await start()}
-      else if(mode==='criar'){const r=await be.signUp($('#nm').value.trim(),$('#em').value.trim(),$('#pw').value);
+      else if(mode==='criar'){store.set('nome',$('#nm').value.trim());const r=await be.signUp($('#nm').value.trim(),$('#em').value.trim(),$('#pw').value);
+        if(r&&r.user&&Array.isArray(r.user.identities)&&!r.user.identities.length){showGate('entrar','Este e-mail já tem conta neste servidor. Entre com a senha que você já usa nele, ou toque em “Esqueci minha senha”.');return}
         if(r&&r.session)await start();else showGate('entrar','Conta criada. Enviamos um e-mail de confirmação para <b>'+esc($('#em').value.trim())+'</b>: abra o link e depois entre aqui. O coordenador também precisa aprovar o seu acesso.')}
       else if(mode==='esqueci'){await be.reset($('#em').value.trim());msg('Se o e-mail tiver cadastro, o link chega em alguns minutos. Confira também o spam.')}
       else if(mode==='nova'){await be.newPassword($('#pw').value);recovering=false;toast('Senha alterada');await start()}
@@ -912,7 +914,8 @@ async function start(){
   if(!sess){if(PERFIL&&PERFIL.status==='aprovado'&&!navigator.onLine){enterApp();return}showGate('entrar');return}
   if(navigator.onLine){try{const p=await be.perfil();if(p){PERFIL=p;store.set('perfil',p)}}catch(e){if(!PERFIL){showGate('entrar','<span>'+esc(errMsg(e))+'</span>');return}}}
   if(!PERFIL){showGate('entrar');return}
-  if(PERFIL.status==='sem-perfil'){showGate('entrar','Este e-mail não tem cadastro no Cifra Smart. Use “Criar conta”.');await be.signOut();return}
+  if(PERFIL.status==='sem-perfil'){try{const p=await be.entrar(store.get('nome','')||'');if(p&&p.id){PERFIL=p;store.set('perfil',p)}}catch(e){showGate('entrar','<span>'+esc(errMsg(e))+'</span>');return}}
+  if(PERFIL.status==='sem-perfil'){showGate('entrar','Não foi possível liberar o acesso desta conta. Tente de novo.');return}
   if(PERFIL.status==='pendente'){showGate('pendente');return}
   if(PERFIL.status==='bloqueado'){showGate('bloqueado');return}
   enterApp();
