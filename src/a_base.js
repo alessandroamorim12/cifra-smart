@@ -69,7 +69,7 @@ function makeBackend(){
     onAuth(cb){sb.auth.onAuthStateChange((ev,s)=>cb(ev,s))},
     async signIn(email,pw){return ok(await sb.auth.signInWithPassword({email,password:pw})).session},
     async signUp(nome,email,pw){return ok(await sb.auth.signUp({email,password:pw,options:{data:{app:'cifra-smart',nome},emailRedirectTo:APP_URL}}))},
-    async signOut(){try{await sb.auth.signOut()}catch(e){}},
+    async signOut(){try{await sb.auth.signOut({scope:'local'})}catch(e){}try{Object.keys(localStorage).filter(k=>/^sb-.+-auth-token/.test(k)).forEach(k=>localStorage.removeItem(k))}catch(e){}},
     async reset(email){ok(await sb.auth.resetPasswordForEmail(email,{redirectTo:APP_URL}))},
     async newPassword(pw){ok(await sb.auth.updateUser({password:pw}))},
     async importLink(url){const {data,error}=await sb.functions.invoke('cs-importar-link',{body:{url}});if(error){let m=error.message;try{const j=await error.context.json();if(j&&j.erro)m=j.erro}catch(e){}throw new Error(m)}if(data&&data.erro)throw new Error(data.erro);return data},

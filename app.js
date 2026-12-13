@@ -70,7 +70,7 @@ function makeBackend(){
     onAuth(cb){sb.auth.onAuthStateChange((ev,s)=>cb(ev,s))},
     async signIn(email,pw){return ok(await sb.auth.signInWithPassword({email,password:pw})).session},
     async signUp(nome,email,pw){return ok(await sb.auth.signUp({email,password:pw,options:{data:{app:'cifra-smart',nome},emailRedirectTo:APP_URL}}))},
-    async signOut(){try{await sb.auth.signOut()}catch(e){}},
+    async signOut(){try{await sb.auth.signOut({scope:'local'})}catch(e){}try{Object.keys(localStorage).filter(k=>/^sb-.+-auth-token/.test(k)).forEach(k=>localStorage.removeItem(k))}catch(e){}},
     async reset(email){ok(await sb.auth.resetPasswordForEmail(email,{redirectTo:APP_URL}))},
     async newPassword(pw){ok(await sb.auth.updateUser({password:pw}))},
     async importLink(url){const {data,error}=await sb.functions.invoke('cs-importar-link',{body:{url}});if(error){let m=error.message;try{const j=await error.context.json();if(j&&j.erro)m=j.erro}catch(e){}throw new Error(m)}if(data&&data.erro)throw new Error(data.erro);return data},
@@ -961,6 +961,13 @@ async function importAcervo(f){
 }
 
 /* ====================== conta ====================== */
+/* sair: apaga a sessão deste aparelho (mesmo sem internet) e recomeça o app limpo, no modo consulta */
+async function logout(){
+  toast('Saindo…');
+  await be.signOut();PERFIL=null;store.del('perfil');
+  try{sessionStorage.setItem('cs.saiu','1')}catch(e){}
+  location.replace(location.pathname+'#/');location.reload();
+}
 function paintAccount(){const b=$('#conta');if(!b)return;b.classList.toggle('visit',!PERFIL);if(!PERFIL){b.textContent='Entrar';b.title='Entrar para enviar músicas e montar repertórios';return}b.textContent=((PERFIL.nome||PERFIL.email||'?').trim()[0]||'?').toUpperCase();b.title=PERFIL.nome||PERFIL.email||''}
 function openAccount(){
   if(!PERFIL){showGate('entrar');return}
@@ -975,7 +982,7 @@ function openAccount(){
     if($('#nm'))$('#nm').onclick=()=>{closeModal();openEditor(null)};
     $('#sy').onclick=async()=>{closeModal();toast('Atualizando…');await syncAll();toast('Atualizado')};
     $('#ex').onclick=()=>{closeModal();pickDisplay(()=>{})};
-    $('#out').onclick=async()=>{closeModal();await be.signOut();PERFIL=null;store.del('perfil');enterApp();toast('Você saiu. Continua podendo consultar as músicas.')};
+    $('#out').onclick=()=>{closeModal();logout()};
   });
 }
 
@@ -995,7 +1002,7 @@ function showGate(mode,info){
   const msg=(t,err)=>{$('#gm').innerHTML='<div class="msg'+(err?' err':'')+'">'+t+'</div>'};
   const on=(id,fn)=>{const el=$('#'+id,g);if(el)el.onclick=fn};
   on('toCad',()=>showGate('criar'));on('toEsq',()=>showGate('esqueci'));on('toEnt',()=>showGate('entrar'));
-  on('sair',async()=>{await be.signOut();PERFIL=null;store.del('perfil');enterApp()});
+  on('sair',()=>logout());
   on('chk',()=>start());on('toApp',()=>{if(location.hash.startsWith('#/enviar')||location.hash.startsWith('#/admin'))location.hash='#/';enterApp()});
   const f=$('#f',g);if(!f)return;
   f.onsubmit=async e=>{e.preventDefault();const btn=$('button',f);btn.disabled=true;
@@ -1016,6 +1023,7 @@ function enterApp(){
 let recovering=false;
 async function start(){
   if(recovering){showGate('nova');return}
+  try{if(sessionStorage.getItem('cs.saiu')){sessionStorage.removeItem('cs.saiu');setTimeout(()=>toast('Você saiu. Continua podendo consultar as músicas.'),400)}}catch(e){}
   let sess=null;try{sess=await be.session()}catch(e){}
   if(!sess){PERFIL=null;store.del('perfil');enterApp();await syncAll();return}
   if(navigator.onLine){try{const p=await be.perfil();if(p){PERFIL=p;store.set('perfil',p)}}catch(e){}}
