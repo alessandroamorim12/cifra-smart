@@ -70,6 +70,7 @@ function makeBackend(){
     async signOut(){try{await sb.auth.signOut()}catch(e){}},
     async reset(email){ok(await sb.auth.resetPasswordForEmail(email,{redirectTo:APP_URL}))},
     async newPassword(pw){ok(await sb.auth.updateUser({password:pw}))},
+    async importLink(url){const {data,error}=await sb.functions.invoke('cs-importar-link',{body:{url}});if(error){let m=error.message;try{const j=await error.context.json();if(j&&j.erro)m=j.erro}catch(e){}throw new Error(m)}if(data&&data.erro)throw new Error(data.erro);return data},
     async entrar(nome){return ok(await sb.rpc('cs_entrar',{p_nome:nome||''}))},
     async perfil(){const u=ok(await sb.auth.getUser()).user;if(!u)return null;const p=ok(await sb.from('cs_perfis').select('*').eq('id',u.id).maybeSingle());return p||{id:u.id,email:u.email,status:'sem-perfil',papel:'musico'}},
     async songs(since){let all=[];for(let from=0;;from+=1000){let q=sb.from('cs_musicas').select('*').order('id').range(from,from+999);if(since)q=q.gt('atualizado_em',since);const d=ok(await q);all=all.concat(d);if(d.length<1000)break}return all.map(toSong)},
@@ -416,19 +417,21 @@ function viewMissa(){
   $('#nova').onclick=()=>editSetlistMeta(null,null,null,'Missa');
 }
 
+document.addEventListener('wheel',e=>{const el=e.target.closest&&e.target.closest('.chips,.partnav,.ctls');if(!el||el.scrollWidth<=el.clientWidth+2||Math.abs(e.deltaX)>Math.abs(e.deltaY))return;el.scrollLeft+=e.deltaY;e.preventDefault()},{passive:false});
+
 /* ====================== música ====================== */
 function viewSong(id,q){
   const song=byId.get(id);if(!song){view.innerHTML='<p class="empty page-pad">Música não encontrada.</p>';return}
   document.body.classList.add('immersive');
   const sid=q.get('r'),idx=+q.get('i');const sl=sid&&setlists.find(x=>x.id===sid);const item=sl&&sl.items[idx];
   const st=item?{semi:item.semi||0,capo:item.capo||0}:Object.assign({semi:0,capo:0},songState[id]);
-  let page=0,res=null,audio=null;
+  let page=0,res=null;
   const save=()=>{if(item&&canEditSet(sl)){item.semi=st.semi;item.capo=st.capo;saveSets(sl)}else{songState[id]={semi:st.semi,capo:st.capo};store.set('songState',songState)}};
   view.innerHTML='<section class="song"><div class="songbar">'+
     '<button class="back" aria-label="Voltar">‹</button><div class="st"><h1>'+esc(song.t)+'</h1><div class="by">'+esc(song.a)+(item?', no repertório '+esc(sl.name):'')+'</div></div>'+
     '<div class="ctls"><div class="ctl"><button class="step" data-d="-1" aria-label="Baixar meio tom">−</button><button class="keybox" id="kb"></button><button class="step" data-d="1" aria-label="Subir meio tom">+</button></div>'+
-    '<button class="tool" id="capo"></button><button class="tool" id="aud" aria-label="Áudio de referência"><span class="fl">Áudio</span><span class="sh">♪</span></button><button class="tool" id="aa" aria-label="Exibição">Aa</button><button class="tool" id="addr"><span class="fl">Repertório</span><span class="sh">＋ Rep.</span></button>'+(canEdit()?'<button class="tool" id="edit" aria-label="Editar"><span class="fl">Editar</span><span class="sh">✎</span></button>':'')+'</div></div>'+
-    '<div id="nt"></div><div class="sheetwrap" id="wrap"><div class="sheet" id="sheet"></div><div class="pager hidden" id="pager"><button data-p="-1" aria-label="Página anterior">‹</button><span id="pg"></span><button data-p="1" aria-label="Próxima página">›</button></div></div><div id="ap"></div></section>';
+    '<button class="tool" id="capo"></button><button class="tool" id="aa" aria-label="Exibição">Aa</button><button class="tool" id="addr"><span class="fl">Repertório</span><span class="sh">＋ Rep.</span></button>'+(canEdit()?'<button class="tool" id="edit" aria-label="Editar"><span class="fl">Editar</span><span class="sh">✎</span></button>':'')+'</div></div>'+
+    (item?'<div class="setnav"><button id="snp" aria-label="Música anterior do repertório"'+(idx>0?'':' disabled')+'>‹ Anterior</button><span>'+(idx+1)+' de '+sl.items.length+'</span><button id="snn" aria-label="Próxima música do repertório"'+(idx<sl.items.length-1?'':' disabled')+'>Próxima ›</button></div>':'')+'<div id="nt"></div><div class="sheetwrap" id="wrap"><div class="sheet" id="sheet"></div><div class="pager hidden" id="pager"><button data-p="-1" aria-label="Página anterior">‹</button><span id="pg"></span><button data-p="1" aria-label="Próxima página">›</button></div></div></section>';
   const sheet=$('#sheet'),wrap=$('#wrap');
   const render=()=>{
     const orig=song.k||'?',cur=keyName(song,st.semi);
@@ -449,61 +452,24 @@ function viewSong(id,q){
     wrap.classList.toggle('scrolling',res.mode==='scroll');page=Math.min(page,res.pages-1);showPage();
   };
   const showPage=()=>{sheet.scrollLeft=page*(sheet.clientWidth+GAP);$('#pager').classList.toggle('hidden',res.pages<2);$('#pg').textContent=(page+1)+'/'+res.pages};
-  const turn=d=>{if(res.mode==='scroll'){wrap.scrollBy({top:d*wrap.clientHeight*.8,behavior:'smooth'});return}page=Math.max(0,Math.min(res.pages-1,page+d));showPage()};
-  $('.back').onclick=()=>history.length>1?history.back():(location.hash='#/');
+  const goSong=d=>{if(!item)return false;const j=idx+d;if(j<0||j>=sl.items.length)return false;const it=sl.items[j];location.replace('#/m/'+encodeURIComponent(it.sid)+'?r='+sl.id+'&i='+j);return true};
+  const turn=d=>{
+    if(res.mode==='scroll'){const atEnd=d>0?wrap.scrollTop+wrap.clientHeight>=wrap.scrollHeight-8:wrap.scrollTop<=4;if(atEnd){goSong(d);return}wrap.scrollBy({top:d*wrap.clientHeight*.8,behavior:'smooth'});return}
+    const np=page+d;if(np<0||np>=res.pages){goSong(d);return}page=np;showPage()};
+  $('.back').onclick=()=>{if(item){location.hash='#/r/'+sl.id;return}history.length>1?history.back():(location.hash='#/')};
+  if(item){$('#snp').onclick=()=>goSong(-1);$('#snn').onclick=()=>goSong(1)}
   $$('.step').forEach(b=>b.onclick=()=>{st.semi=((st.semi+(+b.dataset.d))%12+12)%12;if(st.semi>6)st.semi-=12;save();render()});
   $('#kb').onclick=()=>pickKey(song,st,()=>{save();render()});
   $('#capo').onclick=()=>pickCapo(song,st,()=>{save();render()});
   $('#aa').onclick=()=>pickDisplay(render);
   $('#addr').onclick=()=>addToSetlist(song,st);
   if($('#edit'))$('#edit').onclick=()=>openEditor(song);
-  $('#aud').onclick=()=>{if($('#ap').innerHTML){if(audio)audio.pause();$('#ap').innerHTML='';audio=null;layout();return}audio=mountAudio($('#ap'),song,()=>layout())};
   $$('#pager button').forEach(b=>b.onclick=()=>turn(+b.dataset.p));
   const key=e=>{if($('#modal').hidden===false||/input|textarea|select/i.test(e.target.tagName))return;if(['ArrowRight','PageDown',' ','ArrowDown'].includes(e.key)){e.preventDefault();turn(1)}else if(['ArrowLeft','PageUp','ArrowUp'].includes(e.key)){e.preventDefault();turn(-1)}};
   let t;const rs=()=>{clearTimeout(t);t=setTimeout(layout,120)};
   document.addEventListener('keydown',key);window.addEventListener('resize',rs);
-  cleanup=()=>{document.removeEventListener('keydown',key);window.removeEventListener('resize',rs);if(audio)audio.pause()};
+  cleanup=()=>{document.removeEventListener('keydown',key);window.removeEventListener('resize',rs)};
   render();
-}
-
-/* ====================== áudio de referência ====================== */
-function mountAudio(el,song,relayout){
-  const a=new Audio();a.preload='metadata';a.preservesPitch=true;a.mozPreservesPitch=true;a.webkitPreservesPitch=true;
-  let list=[],A=null,B=null,loop=false,rate=1;
-  const fmt=s=>isFinite(s)?Math.floor(s/60)+':'+String(Math.floor(s%60)).padStart(2,'0'):'0:00';
-  const draw=(msg)=>{
-    el.innerHTML='<div class="audio">'+(msg?'<span class="hint" style="margin:0">'+esc(msg)+'</span>':
-      (list.length>1?'<select id="as" aria-label="Escolher áudio">'+list.map((x,i)=>'<option value="'+i+'">'+esc(x.titulo||'Áudio '+(i+1))+'</option>').join('')+'</select>':'')+
-      '<button class="tool" id="pl" aria-label="Tocar">▶</button><input type="range" id="sk" min="0" max="1000" value="0" aria-label="Posição"><span class="t" id="tm">0:00 / 0:00</span>'+
-      '<span class="spd" role="group" aria-label="Velocidade">'+[0.5,0.6,0.75,0.85,1].map(v=>'<button data-v="'+v+'" class="'+(v===rate?'on':'')+'">'+(v===1?'1x':String(v).replace('.',',')+'x')+'</button>').join('')+'</span>'+
-      '<button class="tool" id="ma">A</button><button class="tool" id="mb">B</button><button class="tool" id="lo">Repetir A–B</button>')+
-      (canEdit()&&navigator.onLine?'<label class="tool" style="display:inline-flex;align-items:center;cursor:pointer">Enviar MP3<input type="file" id="up" accept="audio/*,.mp3,.m4a,.wav,.ogg,.aac" hidden></label>':'')+
-      (canEdit()&&list.length?'<button class="tool" id="rm">Remover</button>':'')+'</div>';
-    relayout();
-    const up=$('#up',el);if(up)up.onchange=async()=>{const f=up.files[0];if(!f)return;draw('Enviando '+f.name+'…');try{await be.uploadAudio(song.id,f);toast('Áudio enviado');await load()}catch(e){draw(errMsg(e))}};
-    if(msg)return;
-    const pl=$('#pl',el),sk=$('#sk',el),tm=$('#tm',el);
-    pl.onclick=()=>{if(a.paused)a.play().catch(()=>toast('Toque de novo para tocar'));else a.pause()};
-    a.onplay=()=>{pl.textContent='❚❚'};a.onpause=()=>{pl.textContent='▶'};
-    a.ontimeupdate=()=>{sk.value=a.duration?Math.round(a.currentTime/a.duration*1000):0;tm.textContent=fmt(a.currentTime)+' / '+fmt(a.duration);if(loop&&A!=null&&B!=null&&a.currentTime>=B)a.currentTime=A};
-    sk.oninput=()=>{if(a.duration)a.currentTime=sk.value/1000*a.duration};
-    $$('.spd button',el).forEach(b=>b.onclick=()=>{rate=+b.dataset.v;a.playbackRate=rate;$$('.spd button',el).forEach(x=>x.classList.toggle('on',x===b))});
-    $('#ma',el).onclick=()=>{A=a.currentTime;$('#ma',el).textContent='A '+fmt(A)};
-    $('#mb',el).onclick=()=>{B=a.currentTime;$('#mb',el).textContent='B '+fmt(B)};
-    $('#lo',el).onclick=()=>{if(A==null||B==null||B<=A){toast('Marque A e depois B, com B depois de A');return}loop=!loop;$('#lo',el).classList.toggle('on',loop);if(loop)a.currentTime=A};
-    const as=$('#as',el);if(as)as.onchange=()=>pick(+as.value);
-    const rm=$('#rm',el);if(rm)rm.onclick=()=>askConfirm('Remover este áudio da música?',async()=>{try{await be.deleteAudio(list[as?+as.value:0]);await load()}catch(e){toast(errMsg(e))}},'Remover');
-  };
-  const pick=async i=>{try{a.src=await be.audioUrl(list[i].caminho);a.playbackRate=rate;A=B=null;loop=false}catch(e){draw(errMsg(e))}};
-  const load=async()=>{
-    if(!navigator.onLine){draw('O áudio de referência precisa de internet.');return}
-    draw('Carregando áudio…');
-    try{list=await be.audios(song.id)}catch(e){draw(errMsg(e));return}
-    if(!list.length){draw(canEdit()?'Esta música ainda não tem áudio. Envie um MP3 de referência.':'Esta música ainda não tem áudio de referência.');return}
-    draw();await pick(0);
-  };
-  load();
-  return a;
 }
 
 /* ====================== editor ====================== */
@@ -562,7 +528,7 @@ function viewSetlist(id){
   const ed=canEditSet(sl);
   const draw=()=>{
     view.innerHTML='<div class="page-pad"><div class="rep-head"><div><h2 class="view" style="margin-bottom:2px">'+esc(sl.name)+'</h2><div class="meta">'+esc([fmtDate(sl.date),sl.type].filter(Boolean).join(', '))+(ed?' <button class="btn ghost" id="me" style="padding:3px 10px;margin-left:6px">Alterar</button>':'')+'</div></div>'+
-      '<div class="btns"><button class="btn gold" id="play"'+(sl.items.length?'':' disabled')+'>Modo palco</button><button class="btn" id="pdf"'+(sl.items.length?'':' disabled')+'>PDF com índice</button><button class="btn ghost" id="exp">Exportar</button>'+(ed?'<button class="btn ghost danger" id="del">Excluir</button>':'')+'</div></div>'+
+      '<div class="btns"><button class="btn gold" id="play"'+(sl.items.length?'':' disabled')+'>Modo palco</button><button class="btn" id="pdf"'+(sl.items.length?'':' disabled')+'>PDF com índice</button><button class="btn" id="wd"'+(sl.items.length?'':' disabled')+' title="Só as letras, uma música por página, para montar os slides">Word para data show</button><button class="btn ghost" id="exp">Exportar</button>'+(ed?'<button class="btn ghost danger" id="del">Excluir</button>':'')+'</div></div>'+
       '<ol class="items">'+sl.items.map((it,i)=>{const s=byId.get(it.sid);if(!s)return'<li class="item"><span class="num">'+(i+1)+'</span><span class="nm">Música removida</span>'+(ed?'<span class="mv"><button data-a="rm" data-i="'+i+'" aria-label="Remover">✕</button></span>':'<span></span>')+'</li>';
         const ks=keyChoices(s);
         return'<li class="item"><span class="num">'+(i+1)+'</span><a class="nm" href="#/m/'+encodeURIComponent(s.id)+'?r='+sl.id+'&i='+i+'">'+esc(s.t)+'</a>'+(ed?'<span class="mv"><button data-a="up" data-i="'+i+'" aria-label="Subir">↑</button><button data-a="dn" data-i="'+i+'" aria-label="Descer">↓</button><button data-a="rm" data-i="'+i+'" aria-label="Remover">✕</button></span>':'<span></span>')+
@@ -576,6 +542,7 @@ function viewSetlist(id){
     $('#play').onclick=()=>location.hash='#/palco/'+sl.id+'/0';
     $('#pdf').onclick=()=>printSetlist(sl);
     $('#exp').onclick=()=>exportSetlist(sl);
+    $('#wd').onclick=()=>exportWord(sl);
     if($('#del'))$('#del').onclick=()=>askConfirm('Excluir o repertório “'+sl.name+'”? As músicas continuam na biblioteca.',()=>{sl.del=true;saveSets(sl);location.hash='#/r'});
     $$('.mv button').forEach(b=>b.onclick=()=>{const i=+b.dataset.i,a=b.dataset.a;const it=sl.items;if(a==='rm')it.splice(i,1);else{const j=a==='up'?i-1:i+1;if(j<0||j>=it.length)return;[it[i],it[j]]=[it[j],it[i]]}saveSets(sl);draw()});
     $$('[data-f]').forEach(el=>el.onchange=()=>{const it=sl.items[+el.dataset.i];const f=el.dataset.f;it[f]=f==='note'?el.value:+el.value;if(f!=='note')el.classList.toggle('chg',+el.value!==0);saveSets(sl)});
@@ -653,20 +620,25 @@ function viewStage(sid,start){
   const sl=setlists.find(s=>s.id===sid);if(!sl||!sl.items.length){location.hash='#/r';return}
   document.body.classList.add('immersive');
   let i=Math.min(start,sl.items.length-1),page=0,res=null,locked=false;
-  view.innerHTML='<div class="stage" id="stg"><div class="sbar"><button id="ex">Sair</button><span id="pos"></span><span class="grow" id="nm"></span><span class="kk" id="kk"></span><span id="pp"></span><button class="lock" id="lk" aria-pressed="false">Travar toque</button></div>'+
-    '<div class="sheetwrap" id="wrap"><div class="tapl" id="tl"></div><div class="tapr" id="tr"></div><div class="sheet" id="sheet"></div></div><div class="sfoot"><span id="nx"></span><span class="hint2">Pedal ou setas: avançar e voltar</span></div></div>';
+  view.innerHTML='<div class="stage" id="stg"><div class="sheetwrap" id="wrap"><div class="tapl" id="tl"></div><div class="tapr" id="tr"></div><div class="sheet" id="sheet"></div></div>'+
+    '<nav class="rail" aria-label="Navegação do palco"><div class="grp"><button id="ex" aria-label="Sair do modo palco">✕</button><button id="lk" class="lock" aria-pressed="false" aria-label="Travar toque na tela">🔓</button></div>'+
+    '<div class="grp pag"><button id="pu" aria-label="Página acima">▲</button><span id="pp"></span><button id="pd" aria-label="Página abaixo">▼</button></div>'+
+    '<div class="grp"><button id="sp" aria-label="Música anterior">⏮</button><span id="pos"></span><button id="sn" aria-label="Próxima música">⏭</button></div></nav></div>';
   const sheet=$('#sheet'),wrap=$('#wrap');
   const load=()=>{
     const it=sl.items[i],s=byId.get(it.sid);
-    $('#pos').textContent=(i+1)+'/'+sl.items.length;$('#nm').textContent=s?s.t:'Música removida';
-    $('#kk').textContent=s?('Tom '+keyName(s,it.semi||0)+(it.capo?', capo '+it.capo:'')):'';
-    const n=sl.items[i+1],ns=n&&byId.get(n.sid);$('#nx').textContent=ns?'Próxima: '+ns.t+' ('+keyName(ns,n.semi||0)+')':'Última música';
-    sheet.innerHTML=s?(it.note?'<div class="blk sec" style="font-size:.8em">'+esc(it.note)+'</div>':'')+songHTML(s,it.semi||0,it.capo||0):'';
+    $('#pos').textContent=(i+1)+'/'+sl.items.length;
+    const n=sl.items[i+1],ns=n&&byId.get(n.sid);
+    const head='<div class="blk stitle"><b>'+(i+1)+'. '+esc(s?s.t:'Música removida')+'</b>'+(s?'<span>Tom '+esc(keyName(s,it.semi||0))+(it.capo?', capo '+it.capo:'')+'</span>':'')+(it.note?'<span>'+esc(it.note)+'</span>':'')+'</div>';
+    const foot='<div class="blk snext">'+(ns?'Próxima: '+esc(ns.t)+' ('+esc(keyName(ns,n.semi||0))+')':'Última música')+'</div>';
+    sheet.innerHTML=s?head+songHTML(s,it.semi||0,it.capo||0)+foot:head;
+    $('#sp').disabled=i===0;$('#sn').disabled=i===sl.items.length-1;
     layout();wrap.scrollTop=0;
   };
   const layout=()=>{const cs=getComputedStyle(wrap);const w=wrap.clientWidth-parseFloat(cs.paddingLeft)-parseFloat(cs.paddingRight),h=wrap.clientHeight-parseFloat(cs.paddingTop)-parseFloat(cs.paddingBottom);
     res=fitSheet(sheet,{w,h},screenOpts(window.innerWidth,window.innerHeight));wrap.classList.toggle('scrolling',res.mode==='scroll');page=Math.min(page,res.pages-1);show()};
-  const show=()=>{sheet.scrollLeft=page*(sheet.clientWidth+GAP);$('#pp').textContent=res.pages>1?'pág. '+(page+1)+'/'+res.pages:''};
+  const show=()=>{sheet.scrollLeft=page*(sheet.clientWidth+GAP);$('#pp').textContent=res.pages>1?(page+1)+'/'+res.pages:''};
+  const song=d=>{const j=i+d;if(j<0||j>=sl.items.length)return;i=j;page=0;load()};
   const next=()=>{
     if(res.mode==='scroll'&&wrap.scrollTop+wrap.clientHeight<wrap.scrollHeight-8){wrap.scrollBy({top:wrap.clientHeight*.8,behavior:'smooth'});return}
     if(page<res.pages-1){page++;show();return}
@@ -680,7 +652,8 @@ function viewStage(sid,start){
   const key=e=>{if(['ArrowRight','PageDown',' ','ArrowDown','Enter'].includes(e.key)){e.preventDefault();next()}else if(['ArrowLeft','PageUp','ArrowUp','Backspace'].includes(e.key)){e.preventDefault();prev()}else if(e.key==='Escape'&&!locked)exit()};
   const exit=()=>{location.hash='#/r/'+sl.id};
   $('#ex').onclick=exit;$('#tl').onclick=()=>{if(!locked)prev()};$('#tr').onclick=()=>{if(!locked)next()};
-  $('#lk').onclick=()=>{locked=!locked;$('#stg').classList.toggle('locked',locked);$('#lk').textContent=locked?'Destravar':'Travar toque';$('#lk').setAttribute('aria-pressed',locked)};
+  $('#lk').onclick=()=>{locked=!locked;$('#stg').classList.toggle('locked',locked);$('#lk').textContent=locked?'🔒':'🔓';$('#lk').setAttribute('aria-pressed',locked);$('#lk').setAttribute('aria-label',locked?'Destravar toque na tela':'Travar toque na tela')};
+  $('#pu').onclick=prev;$('#pd').onclick=next;$('#sp').onclick=()=>song(-1);$('#sn').onclick=()=>song(1);
   let t;const rs=()=>{clearTimeout(t);t=setTimeout(layout,120)};
   const vis=()=>{if(document.visibilityState==='visible')keepAwake(true)};
   document.addEventListener('keydown',key);window.addEventListener('resize',rs);document.addEventListener('visibilitychange',vis);keepAwake(true);
@@ -737,13 +710,76 @@ function openModal(html,mount){const m=$('#modal');m.innerHTML='<div class="shee
 function askConfirm(msg,yes,label='Excluir'){openModal('<h3>Confirmar</h3><p>'+esc(msg)+'</p><div class="btns"><button class="btn gold" id="cy">'+esc(label)+'</button><button class="btn ghost" id="cn">Cancelar</button></div>',()=>{$('#cn').onclick=closeModal;$('#cy').onclick=()=>{closeModal();yes()}})}
 function closeModal(){const m=$('#modal');if(!m.hidden){m.hidden=true;m.innerHTML=''}}
 
-/* ====================== enviar músicas (PDF, Word, texto, MP3) ====================== */
+/* ====================== Word para o data show ====================== */
+function loadDocx(){
+  if(window.docx)return Promise.resolve(window.docx);
+  return new Promise((ok,err)=>{const s=document.createElement('script');s.src='vendor/docx.min.js';s.onload=()=>ok(window.docx);s.onerror=()=>err(new Error('Não foi possível carregar o gerador de Word. Verifique a internet.'));document.head.appendChild(s)});
+}
+/* letra sem cifras, em estrofes; marcações como “Refrão” viram rótulo */
+function lyricBlocks(s){
+  const blocks=[];let cur=null;
+  const close=()=>{if(cur&&cur.lines.length)blocks.push(cur);cur=null};
+  for(const raw of s.raw||[]){
+    const l=String(raw).replace(/\s+$/,'');
+    if(!l.trim()){close();continue}
+    if(isChordLine(l))continue;
+    if(SEC_RE.test(l)){close();const lab=l.replace(/[\[\]:]/g,'').trim();if(!/^(intro|solo|interl)/i.test(lab))cur={label:lab,lines:[]};continue}
+    if(/^\s*intr(o|\.)\s*:/i.test(l))continue;
+    const t=l.replace(/\s{2,}/g,' ').replace(/\s*_\s*/g,'').trim();
+    if(!t)continue;
+    if(!cur)cur={label:'',lines:[]};
+    cur.lines.push(t);
+  }
+  close();
+  return blocks;
+}
+async function exportWord(sl){
+  const items=sl.items.map(it=>({it,s:byId.get(it.sid)})).filter(x=>x.s);
+  if(!items.length){toast('Repertório sem músicas');return}
+  toast('Gerando Word…');
+  let D;try{D=await loadDocx()}catch(e){toast(e.message);return}
+  const {Document,Packer,Paragraph,TextRun,HeadingLevel}=D;
+  const ink='0A2244',gray='56687C';
+  const kids=[
+    new Paragraph({heading:HeadingLevel.TITLE,children:[new TextRun(sl.name||'Repertório')]}),
+    new Paragraph({spacing:{after:240},children:[new TextRun({text:[fmtDate(sl.date),sl.type].filter(Boolean).join(', '),color:gray})]}),
+    new Paragraph({heading:HeadingLevel.HEADING_2,children:[new TextRun('Ordem das músicas')]}),
+    ...items.map(({it,s},k)=>new Paragraph({spacing:{after:60},children:[new TextRun({text:(k+1)+'. ',bold:true}),new TextRun(s.t),...(it.note?[new TextRun({text:'  ('+it.note+')',color:gray})]:[])]}))
+  ];
+  items.forEach(({it,s},k)=>{
+    kids.push(new Paragraph({heading:HeadingLevel.HEADING_1,pageBreakBefore:true,children:[new TextRun((k+1)+'. '+s.t)]}));
+    const sub=[it.note,s.a].filter(Boolean).join('  |  ');
+    if(sub)kids.push(new Paragraph({spacing:{after:240},children:[new TextRun({text:sub,color:gray,size:22})]}));
+    const bl=lyricBlocks(s);
+    if(!bl.length)kids.push(new Paragraph({children:[new TextRun({text:'(sem letra cadastrada)',italics:true,color:gray})]}));
+    for(const b of bl){
+      if(b.label)kids.push(new Paragraph({keepNext:true,spacing:{before:120,after:40},children:[new TextRun({text:b.label,bold:true,color:gray,size:22})]}));
+      kids.push(new Paragraph({spacing:{after:240,line:300},children:b.lines.map((t,i)=>new TextRun(i?{text:t,break:1}:{text:t}))}));
+    }
+  });
+  const doc=new Document({
+    creator:'Cifra Smart',title:(sl.name||'Repertório')+' - letras',
+    styles:{default:{document:{run:{font:'Arial',size:28,color:ink}}},
+      paragraphStyles:[
+        {id:'Title',name:'Title',basedOn:'Normal',next:'Normal',run:{font:'Arial',size:48,bold:true,color:ink},paragraph:{spacing:{before:0,after:120},keepNext:true}},
+        {id:'Heading1',name:'Heading 1',basedOn:'Normal',next:'Normal',quickFormat:true,run:{font:'Arial',size:40,bold:true,color:ink},paragraph:{spacing:{before:0,after:80},keepNext:true,outlineLevel:0}},
+        {id:'Heading2',name:'Heading 2',basedOn:'Normal',next:'Normal',quickFormat:true,run:{font:'Arial',size:30,bold:true,color:ink},paragraph:{spacing:{before:240,after:120},keepNext:true,outlineLevel:1}}]},
+    sections:[{properties:{page:{size:{width:11906,height:16838},margin:{top:1134,bottom:1134,left:1134,right:1134}}},children:kids}]
+  });
+  const blob=await Packer.toBlob(doc);
+  const name=((sl.name||'Repertorio').normalize('NFC').replace(/[^\p{L}\p{N} ._-]+/gu,' ').replace(/\s+/g,' ').trim()||'Repertorio')+' - letras.docx';
+  const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},800);
+  toast('Word baixado: '+name);
+}
+
+/* ====================== enviar músicas (PDF, Word, texto, link) ====================== */
 const AUDIO_EXT=/\.(mp3|m4a|wav|ogg|aac|flac)$/i;
 function viewUpload(){
   let items=[],audios=[];const global=new Set();
   view.innerHTML='<div class="page-pad"><h2 class="view">Enviar músicas</h2>'+
-    '<p class="hint">Envie arquivos em Word (.docx), PDF, texto (.txt) ou áudio (MP3). O app separa as músicas, lê título, artista, tom e cifra, e avisa quando a música já existe: nesse caso ela não é duplicada, só recebe os rótulos novos.</p>'+
-    '<label class="drop" id="drop"><input type="file" id="fi" multiple accept=".docx,.pdf,.txt,.cho,.chopro,.mp3,.m4a,.wav,.ogg,.aac,audio/*" hidden><b>Escolher arquivos</b><p>ou arraste para cá</p></label>'+
+    '<p class="hint">Envie arquivos em Word (.docx), PDF ou texto (.txt), ou cole o link de uma cifra do Cifra Club. O app separa as músicas, lê título, artista, tom e cifra, e avisa quando a música já existe: nesse caso ela não é duplicada, só recebe os rótulos novos.</p>'+
+    '<label class="drop" id="drop"><input type="file" id="fi" multiple accept=".docx,.pdf,.txt,.cho,.chopro" hidden><b>Escolher arquivos</b><p>ou arraste para cá</p></label>'+
+    '<div class="linkrow"><input id="lnk" type="url" inputmode="url" placeholder="Cole o link da música no Cifra Club" aria-label="Link da cifra"><button class="btn" id="lnkb">Importar link</button></div>'+
     '<details style="margin-top:12px"><summary class="btn ghost" style="display:inline-block">Colar uma cifra</summary><div class="field" style="margin-top:10px"><textarea id="paste" spellcheck="false" style="min-height:30dvh" placeholder="Título\nArtista\nTom: G\n\nG          D\nLetra da música…"></textarea></div><button class="btn" id="readp">Ler texto colado</button></details>'+
     '<div id="glob" hidden><h3 class="grp">Rótulos para todas as músicas deste envio</h3><div id="gcl"></div></div><div id="out"></div><div id="act"></div></div>';
   const drop=$('#drop'),fi=$('#fi');
@@ -753,14 +789,34 @@ function viewUpload(){
   fi.onchange=()=>{handle([...fi.files]);fi.value=''};
   $('#readp').onclick=()=>{const t=$('#paste').value;if(!t.trim())return;const lines=CSImport.parseTxt(t);addSongs('Texto colado',CSImport.segment(lines,'Sem título'),null)};
   mountCloud($('#gcl'),global,true,()=>{});
+  const lnkGo=async()=>{const url=$('#lnk').value.trim();if(!url)return;if(!navigator.onLine){toast('Importar por link precisa de internet');return}
+    const b=$('#lnkb');b.disabled=true;b.textContent='Buscando…';
+    try{const d=await be.importLink(url);addSongs('Cifra Club',[linkSong(d)],null);$('#lnk').value='';toast('Cifra lida: '+(d.titulo||'sem título'))}
+    catch(e){const m=document.createElement('p');m.className='msg err';m.textContent=url+': '+(e.message||e);$('#out').prepend(m)}
+    b.disabled=false;b.textContent='Importar link'};
+  $('#lnkb').onclick=lnkGo;$('#lnk').onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();lnkGo()}};
   async function handle(files){
     for(const f of files){
-      if(AUDIO_EXT.test(f.name)||(f.type||'').startsWith('audio/')){audios.push({file:f,sid:guessSong(f.name)});continue}
+      if(AUDIO_EXT.test(f.name)||(f.type||'').startsWith('audio/')){const m=document.createElement('p');m.className='msg err';m.textContent=f.name+': áudio não é aceito. Envie a cifra em Word, PDF, texto ou pelo link.';$('#out').appendChild(m);continue}
       const box=document.createElement('p');box.className='hint';box.textContent='Lendo '+f.name+'…';$('#out').appendChild(box);
       try{const r=await CSImport.readFile(f);box.remove();addSongs(r.name,r.songs,f)}
       catch(e){box.className='msg err';box.textContent=f.name+': '+(e.message||e)}
     }
     draw();
+  }
+  function linkSong(d){
+    const src=String(d.texto||'').split('\n'),lines=[];
+    for(const l of src){const m=/^(\s*\[[^\]]+\])\s+(\S.*)$/.exec(l);if(m&&CSImport.isChordLine(m[2])){lines.push(m[1].trim());lines.push(m[2])}else lines.push(l)}
+    let intro='';
+    if(/^\[\s*intro/i.test((lines[0]||'').trim())&&lines[1]&&CSImport.isChordLine(lines[1])){let j=1;const parts=[];while(j<lines.length&&lines[j].trim()&&CSImport.isChordLine(lines[j])){parts.push(lines[j].trim());j++}intro=parts.join(' ').replace(/\s+/g,' ');lines.splice(0,j)}
+    const segs=CSImport.segment(CSImport.parseTxt([d.titulo||'Sem título','Tom: '+(d.tom||'C'),''].concat(lines).join('\n')),d.titulo||'Sem título');
+    const raw=segs.length?[].concat(...segs.map((x,i)=>i?[''].concat(x.title_full?[x.title_full]:[],x.raw):x.raw)):lines;
+    const prop=segs.length?Math.max(...segs.map(x=>x.prop||0)):0;
+    const roots=new Set();for(const l of raw)if(CSImport.isChordLine(l))for(const c of l.trim().split(/\s+/)){const m=/^([A-G][#b]?)/.exec(c);if(m)roots.add(m[1])}
+    const first=(()=>{for(const l of raw)if(CSImport.isChordLine(l)){const m=/^([A-G][#b]?m?)/.exec(l.trim());if(m)return m[1]}const m=/^([A-G][#b]?m?)/.exec(intro);return m?m[1]:''})();
+    const tr=/^([A-G][#b]?)/.exec(d.tom||'');const k=tr&&roots.has(tr[1])?d.tom:first;
+    const note=[d.capo?'Capo na '+d.capo+'ª casa (Cifra Club)':'',d.tom&&k!==d.tom?'No Cifra Club: tom '+d.tom:''].filter(Boolean).join('; ');
+    return {title_full:d.titulo||'Sem título',a:d.artista||'',k,intro,note,raw,prop};
   }
   function guessSong(name){const n=norm(name.replace(/\.[^.]+$/,'')).replace(/[_-]+/g,' ');let best=null,sc=0;for(const s of SONGS){const t=norm(s.t);if(n.includes(t)&&t.length>sc){best=s.id;sc=t.length}}return best}
   function addSongs(fname,songs,file){
@@ -862,7 +918,7 @@ function paintAccount(){const b=$('#conta');if(!b||!PERFIL)return;b.textContent=
 function openAccount(){
   const p=PERFIL||{};
   openModal('<h3>'+esc(p.nome||'Minha conta')+'</h3><p class="hint">'+esc(p.email||'')+'<br>'+({musico:'Músico',editor:'Editor',admin:'Administrador'}[p.papel]||'')+(navigator.onLine?'':', sem internet agora')+'</p>'+
-    (canEdit()?'<button class="opt" data-go="#/enviar"><span>Enviar músicas</span><small>PDF, Word, texto ou MP3</small></button><button class="opt" id="nm"><span>Nova música</span><small>digitar ou colar</small></button>':'')+
+    (canEdit()?'<button class="opt" data-go="#/enviar"><span>Enviar músicas</span><small>PDF, Word, texto ou link</small></button><button class="opt" id="nm"><span>Nova música</span><small>digitar ou colar</small></button>':'')+
     (isAdmin()?'<button class="opt" data-go="#/admin"><span>Administração</span><small>aprovar pessoas, importar acervo</small></button>':'')+
     '<button class="opt" id="sy"><span>Atualizar agora</span><small>buscar músicas e repertórios novos</small></button>'+
     '<button class="opt" id="ex"><span>Exibição</span><small>notação, acidentes, tamanho</small></button>'+

@@ -138,17 +138,23 @@ h2.view{font-weight:800;font-size:30px;line-height:1.1;letter-spacing:-.015em;ma
 
 /* palco: sempre preto, contraste máximo */
 .stage{position:fixed;inset:0;z-index:50;background:#000;color:#fff;display:flex;flex-direction:column;--acorde:#5ED8E8;--pedra:#9BA9B8;--ambar:#F2B544}
-.stage .sbar{display:flex;align-items:center;gap:14px;padding:6px 14px;font-size:15px;color:#9BA1AE;border-bottom:1px solid #222}
-.stage .sbar .kk{color:#5ED8E8;font-weight:800}
-.stage .sbar .grow{flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:#fff;font-weight:700}
-.stage .sbar button{background:#16181c;border:1px solid #333;color:#ddd;border-radius:8px;padding:6px 11px;font-weight:700}
-.stage .sfoot{padding:6px 14px;font-size:14px;color:#9BA1AE;border-top:1px solid #222;display:flex;justify-content:space-between}
-.stage .sfoot .hint2{white-space:nowrap}
-@media (max-width:700px){.stage .sfoot .hint2{display:none}.stage .sbar{gap:8px;font-size:14px}}
-.stage .sheetwrap{padding:12px 16px}
+.stage .sheetwrap{padding:10px 58px 10px 16px;flex:1}
 .stage .tapl,.stage .tapr{position:absolute;top:0;bottom:0;width:33%;z-index:2}
-.stage .tapl{left:0}.stage .tapr{right:0}
-.stage.locked .sbar button:not(.lock){visibility:hidden}
+.stage .tapl{left:0}.stage .tapr{right:52px}
+.stage .stitle{display:flex;flex-wrap:wrap;gap:4px 14px;align-items:baseline;font-size:.72em;color:#9BA9B8;margin-bottom:.6em}
+.stage .stitle b{color:#fff;font-weight:800}
+.stage .stitle span:first-of-type{color:#5ED8E8;font-weight:700}
+.stage .snext{font-size:.7em;color:#9BA9B8;margin-top:.8em}
+.stage .rail{position:absolute;right:6px;top:0;bottom:0;width:44px;z-index:3;display:flex;flex-direction:column;justify-content:space-between;align-items:center;padding:8px 0 calc(8px + env(safe-area-inset-bottom))}
+.stage .rail .grp{display:flex;flex-direction:column;align-items:center;gap:6px}
+.stage .rail button{width:40px;height:40px;border-radius:50%;border:1px solid #2A2F38;background:rgba(22,24,28,.85);color:#C9D3DE;font-size:15px;line-height:1;display:grid;place-items:center;padding:0;cursor:pointer}
+.stage .rail .pag button{width:44px;height:52px;border-radius:12px;font-size:18px;color:#5ED8E8}
+.stage .rail button:active{background:#22303d}
+.stage .rail button:disabled{opacity:.3}
+.stage .rail button:focus-visible{outline:2px solid #5ED8E8;outline-offset:2px}
+.stage .rail span{font-size:11px;color:#9BA9B8;font-variant-numeric:tabular-nums;min-height:1em}
+.stage.locked #ex{visibility:hidden}
+.stage.locked #lk{border-color:#F2B544}
 
 /* repertórios */
 .rep-head{display:flex;flex-wrap:wrap;align-items:flex-end;gap:12px;justify-content:space-between;margin-bottom:12px}
@@ -299,3 +305,18 @@ h2.view{font-weight:800;font-size:30px;line-height:1.1;letter-spacing:-.015em;ma
 .pill{font-size:12.5px;font-weight:700;border-radius:999px;padding:2px 9px;border:1px solid var(--linha);color:var(--pedra)}
 
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+
+/* navegação entre músicas do repertório */
+.setnav{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:6px 16px;border-bottom:1px solid var(--linha);font-size:14px;color:var(--pedra)}
+.setnav button{background:var(--superficie2);border:1px solid var(--linha);color:var(--tinta);border-radius:8px;padding:6px 12px;font-weight:700;font:inherit;font-weight:700;cursor:pointer}
+.setnav button:disabled{opacity:.4;cursor:default}
+
+.linkrow{display:flex;gap:8px;margin-top:12px;flex-wrap:wrap}
+.linkrow input{flex:1;min-width:220px;font:inherit;padding:10px 12px;border:1px solid var(--linha);border-radius:10px;background:var(--superficie);color:var(--tinta)}
+
+/* no computador (mouse), as faixas de rótulos quebram em linhas: tudo fica visível */
+@media (pointer:fine){
+  .chips,.partnav{flex-wrap:wrap;overflow-x:visible}
+  .chips .chip{flex:none}
+  .songbar .ctls{scrollbar-width:thin}
+}

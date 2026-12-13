@@ -1,10 +1,11 @@
-/* ====================== enviar músicas (PDF, Word, texto, MP3) ====================== */
+/* ====================== enviar músicas (PDF, Word, texto, link) ====================== */
 const AUDIO_EXT=/\.(mp3|m4a|wav|ogg|aac|flac)$/i;
 function viewUpload(){
   let items=[],audios=[];const global=new Set();
   view.innerHTML='<div class="page-pad"><h2 class="view">Enviar músicas</h2>'+
-    '<p class="hint">Envie arquivos em Word (.docx), PDF, texto (.txt) ou áudio (MP3). O app separa as músicas, lê título, artista, tom e cifra, e avisa quando a música já existe: nesse caso ela não é duplicada, só recebe os rótulos novos.</p>'+
-    '<label class="drop" id="drop"><input type="file" id="fi" multiple accept=".docx,.pdf,.txt,.cho,.chopro,.mp3,.m4a,.wav,.ogg,.aac,audio/*" hidden><b>Escolher arquivos</b><p>ou arraste para cá</p></label>'+
+    '<p class="hint">Envie arquivos em Word (.docx), PDF ou texto (.txt), ou cole o link de uma cifra do Cifra Club. O app separa as músicas, lê título, artista, tom e cifra, e avisa quando a música já existe: nesse caso ela não é duplicada, só recebe os rótulos novos.</p>'+
+    '<label class="drop" id="drop"><input type="file" id="fi" multiple accept=".docx,.pdf,.txt,.cho,.chopro" hidden><b>Escolher arquivos</b><p>ou arraste para cá</p></label>'+
+    '<div class="linkrow"><input id="lnk" type="url" inputmode="url" placeholder="Cole o link da música no Cifra Club" aria-label="Link da cifra"><button class="btn" id="lnkb">Importar link</button></div>'+
     '<details style="margin-top:12px"><summary class="btn ghost" style="display:inline-block">Colar uma cifra</summary><div class="field" style="margin-top:10px"><textarea id="paste" spellcheck="false" style="min-height:30dvh" placeholder="Título\nArtista\nTom: G\n\nG          D\nLetra da música…"></textarea></div><button class="btn" id="readp">Ler texto colado</button></details>'+
     '<div id="glob" hidden><h3 class="grp">Rótulos para todas as músicas deste envio</h3><div id="gcl"></div></div><div id="out"></div><div id="act"></div></div>';
   const drop=$('#drop'),fi=$('#fi');
@@ -14,14 +15,34 @@ function viewUpload(){
   fi.onchange=()=>{handle([...fi.files]);fi.value=''};
   $('#readp').onclick=()=>{const t=$('#paste').value;if(!t.trim())return;const lines=CSImport.parseTxt(t);addSongs('Texto colado',CSImport.segment(lines,'Sem título'),null)};
   mountCloud($('#gcl'),global,true,()=>{});
+  const lnkGo=async()=>{const url=$('#lnk').value.trim();if(!url)return;if(!navigator.onLine){toast('Importar por link precisa de internet');return}
+    const b=$('#lnkb');b.disabled=true;b.textContent='Buscando…';
+    try{const d=await be.importLink(url);addSongs('Cifra Club',[linkSong(d)],null);$('#lnk').value='';toast('Cifra lida: '+(d.titulo||'sem título'))}
+    catch(e){const m=document.createElement('p');m.className='msg err';m.textContent=url+': '+(e.message||e);$('#out').prepend(m)}
+    b.disabled=false;b.textContent='Importar link'};
+  $('#lnkb').onclick=lnkGo;$('#lnk').onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();lnkGo()}};
   async function handle(files){
     for(const f of files){
-      if(AUDIO_EXT.test(f.name)||(f.type||'').startsWith('audio/')){audios.push({file:f,sid:guessSong(f.name)});continue}
+      if(AUDIO_EXT.test(f.name)||(f.type||'').startsWith('audio/')){const m=document.createElement('p');m.className='msg err';m.textContent=f.name+': áudio não é aceito. Envie a cifra em Word, PDF, texto ou pelo link.';$('#out').appendChild(m);continue}
       const box=document.createElement('p');box.className='hint';box.textContent='Lendo '+f.name+'…';$('#out').appendChild(box);
       try{const r=await CSImport.readFile(f);box.remove();addSongs(r.name,r.songs,f)}
       catch(e){box.className='msg err';box.textContent=f.name+': '+(e.message||e)}
     }
     draw();
+  }
+  function linkSong(d){
+    const src=String(d.texto||'').split('\n'),lines=[];
+    for(const l of src){const m=/^(\s*\[[^\]]+\])\s+(\S.*)$/.exec(l);if(m&&CSImport.isChordLine(m[2])){lines.push(m[1].trim());lines.push(m[2])}else lines.push(l)}
+    let intro='';
+    if(/^\[\s*intro/i.test((lines[0]||'').trim())&&lines[1]&&CSImport.isChordLine(lines[1])){let j=1;const parts=[];while(j<lines.length&&lines[j].trim()&&CSImport.isChordLine(lines[j])){parts.push(lines[j].trim());j++}intro=parts.join(' ').replace(/\s+/g,' ');lines.splice(0,j)}
+    const segs=CSImport.segment(CSImport.parseTxt([d.titulo||'Sem título','Tom: '+(d.tom||'C'),''].concat(lines).join('\n')),d.titulo||'Sem título');
+    const raw=segs.length?[].concat(...segs.map((x,i)=>i?[''].concat(x.title_full?[x.title_full]:[],x.raw):x.raw)):lines;
+    const prop=segs.length?Math.max(...segs.map(x=>x.prop||0)):0;
+    const roots=new Set();for(const l of raw)if(CSImport.isChordLine(l))for(const c of l.trim().split(/\s+/)){const m=/^([A-G][#b]?)/.exec(c);if(m)roots.add(m[1])}
+    const first=(()=>{for(const l of raw)if(CSImport.isChordLine(l)){const m=/^([A-G][#b]?m?)/.exec(l.trim());if(m)return m[1]}const m=/^([A-G][#b]?m?)/.exec(intro);return m?m[1]:''})();
+    const tr=/^([A-G][#b]?)/.exec(d.tom||'');const k=tr&&roots.has(tr[1])?d.tom:first;
+    const note=[d.capo?'Capo na '+d.capo+'ª casa (Cifra Club)':'',d.tom&&k!==d.tom?'No Cifra Club: tom '+d.tom:''].filter(Boolean).join('; ');
+    return {title_full:d.titulo||'Sem título',a:d.artista||'',k,intro,note,raw,prop};
   }
   function guessSong(name){const n=norm(name.replace(/\.[^.]+$/,'')).replace(/[_-]+/g,' ');let best=null,sc=0;for(const s of SONGS){const t=norm(s.t);if(n.includes(t)&&t.length>sc){best=s.id;sc=t.length}}return best}
   function addSongs(fname,songs,file){
@@ -123,7 +144,7 @@ function paintAccount(){const b=$('#conta');if(!b||!PERFIL)return;b.textContent=
 function openAccount(){
   const p=PERFIL||{};
   openModal('<h3>'+esc(p.nome||'Minha conta')+'</h3><p class="hint">'+esc(p.email||'')+'<br>'+({musico:'Músico',editor:'Editor',admin:'Administrador'}[p.papel]||'')+(navigator.onLine?'':', sem internet agora')+'</p>'+
-    (canEdit()?'<button class="opt" data-go="#/enviar"><span>Enviar músicas</span><small>PDF, Word, texto ou MP3</small></button><button class="opt" id="nm"><span>Nova música</span><small>digitar ou colar</small></button>':'')+
+    (canEdit()?'<button class="opt" data-go="#/enviar"><span>Enviar músicas</span><small>PDF, Word, texto ou link</small></button><button class="opt" id="nm"><span>Nova música</span><small>digitar ou colar</small></button>':'')+
     (isAdmin()?'<button class="opt" data-go="#/admin"><span>Administração</span><small>aprovar pessoas, importar acervo</small></button>':'')+
     '<button class="opt" id="sy"><span>Atualizar agora</span><small>buscar músicas e repertórios novos</small></button>'+
     '<button class="opt" id="ex"><span>Exibição</span><small>notação, acidentes, tamanho</small></button>'+

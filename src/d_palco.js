@@ -35,20 +35,25 @@ function viewStage(sid,start){
   const sl=setlists.find(s=>s.id===sid);if(!sl||!sl.items.length){location.hash='#/r';return}
   document.body.classList.add('immersive');
   let i=Math.min(start,sl.items.length-1),page=0,res=null,locked=false;
-  view.innerHTML='<div class="stage" id="stg"><div class="sbar"><button id="ex">Sair</button><span id="pos"></span><span class="grow" id="nm"></span><span class="kk" id="kk"></span><span id="pp"></span><button class="lock" id="lk" aria-pressed="false">Travar toque</button></div>'+
-    '<div class="sheetwrap" id="wrap"><div class="tapl" id="tl"></div><div class="tapr" id="tr"></div><div class="sheet" id="sheet"></div></div><div class="sfoot"><span id="nx"></span><span class="hint2">Pedal ou setas: avançar e voltar</span></div></div>';
+  view.innerHTML='<div class="stage" id="stg"><div class="sheetwrap" id="wrap"><div class="tapl" id="tl"></div><div class="tapr" id="tr"></div><div class="sheet" id="sheet"></div></div>'+
+    '<nav class="rail" aria-label="Navegação do palco"><div class="grp"><button id="ex" aria-label="Sair do modo palco">✕</button><button id="lk" class="lock" aria-pressed="false" aria-label="Travar toque na tela">🔓</button></div>'+
+    '<div class="grp pag"><button id="pu" aria-label="Página acima">▲</button><span id="pp"></span><button id="pd" aria-label="Página abaixo">▼</button></div>'+
+    '<div class="grp"><button id="sp" aria-label="Música anterior">⏮</button><span id="pos"></span><button id="sn" aria-label="Próxima música">⏭</button></div></nav></div>';
   const sheet=$('#sheet'),wrap=$('#wrap');
   const load=()=>{
     const it=sl.items[i],s=byId.get(it.sid);
-    $('#pos').textContent=(i+1)+'/'+sl.items.length;$('#nm').textContent=s?s.t:'Música removida';
-    $('#kk').textContent=s?('Tom '+keyName(s,it.semi||0)+(it.capo?', capo '+it.capo:'')):'';
-    const n=sl.items[i+1],ns=n&&byId.get(n.sid);$('#nx').textContent=ns?'Próxima: '+ns.t+' ('+keyName(ns,n.semi||0)+')':'Última música';
-    sheet.innerHTML=s?(it.note?'<div class="blk sec" style="font-size:.8em">'+esc(it.note)+'</div>':'')+songHTML(s,it.semi||0,it.capo||0):'';
+    $('#pos').textContent=(i+1)+'/'+sl.items.length;
+    const n=sl.items[i+1],ns=n&&byId.get(n.sid);
+    const head='<div class="blk stitle"><b>'+(i+1)+'. '+esc(s?s.t:'Música removida')+'</b>'+(s?'<span>Tom '+esc(keyName(s,it.semi||0))+(it.capo?', capo '+it.capo:'')+'</span>':'')+(it.note?'<span>'+esc(it.note)+'</span>':'')+'</div>';
+    const foot='<div class="blk snext">'+(ns?'Próxima: '+esc(ns.t)+' ('+esc(keyName(ns,n.semi||0))+')':'Última música')+'</div>';
+    sheet.innerHTML=s?head+songHTML(s,it.semi||0,it.capo||0)+foot:head;
+    $('#sp').disabled=i===0;$('#sn').disabled=i===sl.items.length-1;
     layout();wrap.scrollTop=0;
   };
   const layout=()=>{const cs=getComputedStyle(wrap);const w=wrap.clientWidth-parseFloat(cs.paddingLeft)-parseFloat(cs.paddingRight),h=wrap.clientHeight-parseFloat(cs.paddingTop)-parseFloat(cs.paddingBottom);
     res=fitSheet(sheet,{w,h},screenOpts(window.innerWidth,window.innerHeight));wrap.classList.toggle('scrolling',res.mode==='scroll');page=Math.min(page,res.pages-1);show()};
-  const show=()=>{sheet.scrollLeft=page*(sheet.clientWidth+GAP);$('#pp').textContent=res.pages>1?'pág. '+(page+1)+'/'+res.pages:''};
+  const show=()=>{sheet.scrollLeft=page*(sheet.clientWidth+GAP);$('#pp').textContent=res.pages>1?(page+1)+'/'+res.pages:''};
+  const song=d=>{const j=i+d;if(j<0||j>=sl.items.length)return;i=j;page=0;load()};
   const next=()=>{
     if(res.mode==='scroll'&&wrap.scrollTop+wrap.clientHeight<wrap.scrollHeight-8){wrap.scrollBy({top:wrap.clientHeight*.8,behavior:'smooth'});return}
     if(page<res.pages-1){page++;show();return}
@@ -62,7 +67,8 @@ function viewStage(sid,start){
   const key=e=>{if(['ArrowRight','PageDown',' ','ArrowDown','Enter'].includes(e.key)){e.preventDefault();next()}else if(['ArrowLeft','PageUp','ArrowUp','Backspace'].includes(e.key)){e.preventDefault();prev()}else if(e.key==='Escape'&&!locked)exit()};
   const exit=()=>{location.hash='#/r/'+sl.id};
   $('#ex').onclick=exit;$('#tl').onclick=()=>{if(!locked)prev()};$('#tr').onclick=()=>{if(!locked)next()};
-  $('#lk').onclick=()=>{locked=!locked;$('#stg').classList.toggle('locked',locked);$('#lk').textContent=locked?'Destravar':'Travar toque';$('#lk').setAttribute('aria-pressed',locked)};
+  $('#lk').onclick=()=>{locked=!locked;$('#stg').classList.toggle('locked',locked);$('#lk').textContent=locked?'🔒':'🔓';$('#lk').setAttribute('aria-pressed',locked);$('#lk').setAttribute('aria-label',locked?'Destravar toque na tela':'Travar toque na tela')};
+  $('#pu').onclick=prev;$('#pd').onclick=next;$('#sp').onclick=()=>song(-1);$('#sn').onclick=()=>song(1);
   let t;const rs=()=>{clearTimeout(t);t=setTimeout(layout,120)};
   const vis=()=>{if(document.visibilityState==='visible')keepAwake(true)};
   document.addEventListener('keydown',key);window.addEventListener('resize',rs);document.addEventListener('visibilitychange',vis);keepAwake(true);
@@ -118,3 +124,65 @@ function viewTuner(){
 function openModal(html,mount){const m=$('#modal');m.innerHTML='<div class="sheetbox" role="dialog" aria-modal="true">'+html+'</div>';m.hidden=false;m.onclick=e=>{if(e.target===m)closeModal()};mount&&mount(m);const f=$('input,select,textarea,button',m);f&&f.focus&&f.focus({preventScroll:true})}
 function askConfirm(msg,yes,label='Excluir'){openModal('<h3>Confirmar</h3><p>'+esc(msg)+'</p><div class="btns"><button class="btn gold" id="cy">'+esc(label)+'</button><button class="btn ghost" id="cn">Cancelar</button></div>',()=>{$('#cn').onclick=closeModal;$('#cy').onclick=()=>{closeModal();yes()}})}
 function closeModal(){const m=$('#modal');if(!m.hidden){m.hidden=true;m.innerHTML=''}}
+
+/* ====================== Word para o data show ====================== */
+function loadDocx(){
+  if(window.docx)return Promise.resolve(window.docx);
+  return new Promise((ok,err)=>{const s=document.createElement('script');s.src='vendor/docx.min.js';s.onload=()=>ok(window.docx);s.onerror=()=>err(new Error('Não foi possível carregar o gerador de Word. Verifique a internet.'));document.head.appendChild(s)});
+}
+/* letra sem cifras, em estrofes; marcações como “Refrão” viram rótulo */
+function lyricBlocks(s){
+  const blocks=[];let cur=null;
+  const close=()=>{if(cur&&cur.lines.length)blocks.push(cur);cur=null};
+  for(const raw of s.raw||[]){
+    const l=String(raw).replace(/\s+$/,'');
+    if(!l.trim()){close();continue}
+    if(isChordLine(l))continue;
+    if(SEC_RE.test(l)){close();const lab=l.replace(/[\[\]:]/g,'').trim();if(!/^(intro|solo|interl)/i.test(lab))cur={label:lab,lines:[]};continue}
+    if(/^\s*intr(o|\.)\s*:/i.test(l))continue;
+    const t=l.replace(/\s{2,}/g,' ').replace(/\s*_\s*/g,'').trim();
+    if(!t)continue;
+    if(!cur)cur={label:'',lines:[]};
+    cur.lines.push(t);
+  }
+  close();
+  return blocks;
+}
+async function exportWord(sl){
+  const items=sl.items.map(it=>({it,s:byId.get(it.sid)})).filter(x=>x.s);
+  if(!items.length){toast('Repertório sem músicas');return}
+  toast('Gerando Word…');
+  let D;try{D=await loadDocx()}catch(e){toast(e.message);return}
+  const {Document,Packer,Paragraph,TextRun,HeadingLevel}=D;
+  const ink='0A2244',gray='56687C';
+  const kids=[
+    new Paragraph({heading:HeadingLevel.TITLE,children:[new TextRun(sl.name||'Repertório')]}),
+    new Paragraph({spacing:{after:240},children:[new TextRun({text:[fmtDate(sl.date),sl.type].filter(Boolean).join(', '),color:gray})]}),
+    new Paragraph({heading:HeadingLevel.HEADING_2,children:[new TextRun('Ordem das músicas')]}),
+    ...items.map(({it,s},k)=>new Paragraph({spacing:{after:60},children:[new TextRun({text:(k+1)+'. ',bold:true}),new TextRun(s.t),...(it.note?[new TextRun({text:'  ('+it.note+')',color:gray})]:[])]}))
+  ];
+  items.forEach(({it,s},k)=>{
+    kids.push(new Paragraph({heading:HeadingLevel.HEADING_1,pageBreakBefore:true,children:[new TextRun((k+1)+'. '+s.t)]}));
+    const sub=[it.note,s.a].filter(Boolean).join('  |  ');
+    if(sub)kids.push(new Paragraph({spacing:{after:240},children:[new TextRun({text:sub,color:gray,size:22})]}));
+    const bl=lyricBlocks(s);
+    if(!bl.length)kids.push(new Paragraph({children:[new TextRun({text:'(sem letra cadastrada)',italics:true,color:gray})]}));
+    for(const b of bl){
+      if(b.label)kids.push(new Paragraph({keepNext:true,spacing:{before:120,after:40},children:[new TextRun({text:b.label,bold:true,color:gray,size:22})]}));
+      kids.push(new Paragraph({spacing:{after:240,line:300},children:b.lines.map((t,i)=>new TextRun(i?{text:t,break:1}:{text:t}))}));
+    }
+  });
+  const doc=new Document({
+    creator:'Cifra Smart',title:(sl.name||'Repertório')+' - letras',
+    styles:{default:{document:{run:{font:'Arial',size:28,color:ink}}},
+      paragraphStyles:[
+        {id:'Title',name:'Title',basedOn:'Normal',next:'Normal',run:{font:'Arial',size:48,bold:true,color:ink},paragraph:{spacing:{before:0,after:120},keepNext:true}},
+        {id:'Heading1',name:'Heading 1',basedOn:'Normal',next:'Normal',quickFormat:true,run:{font:'Arial',size:40,bold:true,color:ink},paragraph:{spacing:{before:0,after:80},keepNext:true,outlineLevel:0}},
+        {id:'Heading2',name:'Heading 2',basedOn:'Normal',next:'Normal',quickFormat:true,run:{font:'Arial',size:30,bold:true,color:ink},paragraph:{spacing:{before:240,after:120},keepNext:true,outlineLevel:1}}]},
+    sections:[{properties:{page:{size:{width:11906,height:16838},margin:{top:1134,bottom:1134,left:1134,right:1134}}},children:kids}]
+  });
+  const blob=await Packer.toBlob(doc);
+  const name=((sl.name||'Repertorio').normalize('NFC').replace(/[^\p{L}\p{N} ._-]+/gu,' ').replace(/\s+/g,' ').trim()||'Repertorio')+' - letras.docx';
+  const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},800);
+  toast('Word baixado: '+name);
+}

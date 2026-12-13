@@ -97,19 +97,21 @@ function viewMissa(){
   $('#nova').onclick=()=>editSetlistMeta(null,null,null,'Missa');
 }
 
+document.addEventListener('wheel',e=>{const el=e.target.closest&&e.target.closest('.chips,.partnav,.ctls');if(!el||el.scrollWidth<=el.clientWidth+2||Math.abs(e.deltaX)>Math.abs(e.deltaY))return;el.scrollLeft+=e.deltaY;e.preventDefault()},{passive:false});
+
 /* ====================== música ====================== */
 function viewSong(id,q){
   const song=byId.get(id);if(!song){view.innerHTML='<p class="empty page-pad">Música não encontrada.</p>';return}
   document.body.classList.add('immersive');
   const sid=q.get('r'),idx=+q.get('i');const sl=sid&&setlists.find(x=>x.id===sid);const item=sl&&sl.items[idx];
   const st=item?{semi:item.semi||0,capo:item.capo||0}:Object.assign({semi:0,capo:0},songState[id]);
-  let page=0,res=null,audio=null;
+  let page=0,res=null;
   const save=()=>{if(item&&canEditSet(sl)){item.semi=st.semi;item.capo=st.capo;saveSets(sl)}else{songState[id]={semi:st.semi,capo:st.capo};store.set('songState',songState)}};
   view.innerHTML='<section class="song"><div class="songbar">'+
     '<button class="back" aria-label="Voltar">‹</button><div class="st"><h1>'+esc(song.t)+'</h1><div class="by">'+esc(song.a)+(item?', no repertório '+esc(sl.name):'')+'</div></div>'+
     '<div class="ctls"><div class="ctl"><button class="step" data-d="-1" aria-label="Baixar meio tom">−</button><button class="keybox" id="kb"></button><button class="step" data-d="1" aria-label="Subir meio tom">+</button></div>'+
-    '<button class="tool" id="capo"></button><button class="tool" id="aud" aria-label="Áudio de referência"><span class="fl">Áudio</span><span class="sh">♪</span></button><button class="tool" id="aa" aria-label="Exibição">Aa</button><button class="tool" id="addr"><span class="fl">Repertório</span><span class="sh">＋ Rep.</span></button>'+(canEdit()?'<button class="tool" id="edit" aria-label="Editar"><span class="fl">Editar</span><span class="sh">✎</span></button>':'')+'</div></div>'+
-    '<div id="nt"></div><div class="sheetwrap" id="wrap"><div class="sheet" id="sheet"></div><div class="pager hidden" id="pager"><button data-p="-1" aria-label="Página anterior">‹</button><span id="pg"></span><button data-p="1" aria-label="Próxima página">›</button></div></div><div id="ap"></div></section>';
+    '<button class="tool" id="capo"></button><button class="tool" id="aa" aria-label="Exibição">Aa</button><button class="tool" id="addr"><span class="fl">Repertório</span><span class="sh">＋ Rep.</span></button>'+(canEdit()?'<button class="tool" id="edit" aria-label="Editar"><span class="fl">Editar</span><span class="sh">✎</span></button>':'')+'</div></div>'+
+    (item?'<div class="setnav"><button id="snp" aria-label="Música anterior do repertório"'+(idx>0?'':' disabled')+'>‹ Anterior</button><span>'+(idx+1)+' de '+sl.items.length+'</span><button id="snn" aria-label="Próxima música do repertório"'+(idx<sl.items.length-1?'':' disabled')+'>Próxima ›</button></div>':'')+'<div id="nt"></div><div class="sheetwrap" id="wrap"><div class="sheet" id="sheet"></div><div class="pager hidden" id="pager"><button data-p="-1" aria-label="Página anterior">‹</button><span id="pg"></span><button data-p="1" aria-label="Próxima página">›</button></div></div></section>';
   const sheet=$('#sheet'),wrap=$('#wrap');
   const render=()=>{
     const orig=song.k||'?',cur=keyName(song,st.semi);
@@ -130,61 +132,24 @@ function viewSong(id,q){
     wrap.classList.toggle('scrolling',res.mode==='scroll');page=Math.min(page,res.pages-1);showPage();
   };
   const showPage=()=>{sheet.scrollLeft=page*(sheet.clientWidth+GAP);$('#pager').classList.toggle('hidden',res.pages<2);$('#pg').textContent=(page+1)+'/'+res.pages};
-  const turn=d=>{if(res.mode==='scroll'){wrap.scrollBy({top:d*wrap.clientHeight*.8,behavior:'smooth'});return}page=Math.max(0,Math.min(res.pages-1,page+d));showPage()};
-  $('.back').onclick=()=>history.length>1?history.back():(location.hash='#/');
+  const goSong=d=>{if(!item)return false;const j=idx+d;if(j<0||j>=sl.items.length)return false;const it=sl.items[j];location.replace('#/m/'+encodeURIComponent(it.sid)+'?r='+sl.id+'&i='+j);return true};
+  const turn=d=>{
+    if(res.mode==='scroll'){const atEnd=d>0?wrap.scrollTop+wrap.clientHeight>=wrap.scrollHeight-8:wrap.scrollTop<=4;if(atEnd){goSong(d);return}wrap.scrollBy({top:d*wrap.clientHeight*.8,behavior:'smooth'});return}
+    const np=page+d;if(np<0||np>=res.pages){goSong(d);return}page=np;showPage()};
+  $('.back').onclick=()=>{if(item){location.hash='#/r/'+sl.id;return}history.length>1?history.back():(location.hash='#/')};
+  if(item){$('#snp').onclick=()=>goSong(-1);$('#snn').onclick=()=>goSong(1)}
   $$('.step').forEach(b=>b.onclick=()=>{st.semi=((st.semi+(+b.dataset.d))%12+12)%12;if(st.semi>6)st.semi-=12;save();render()});
   $('#kb').onclick=()=>pickKey(song,st,()=>{save();render()});
   $('#capo').onclick=()=>pickCapo(song,st,()=>{save();render()});
   $('#aa').onclick=()=>pickDisplay(render);
   $('#addr').onclick=()=>addToSetlist(song,st);
   if($('#edit'))$('#edit').onclick=()=>openEditor(song);
-  $('#aud').onclick=()=>{if($('#ap').innerHTML){if(audio)audio.pause();$('#ap').innerHTML='';audio=null;layout();return}audio=mountAudio($('#ap'),song,()=>layout())};
   $$('#pager button').forEach(b=>b.onclick=()=>turn(+b.dataset.p));
   const key=e=>{if($('#modal').hidden===false||/input|textarea|select/i.test(e.target.tagName))return;if(['ArrowRight','PageDown',' ','ArrowDown'].includes(e.key)){e.preventDefault();turn(1)}else if(['ArrowLeft','PageUp','ArrowUp'].includes(e.key)){e.preventDefault();turn(-1)}};
   let t;const rs=()=>{clearTimeout(t);t=setTimeout(layout,120)};
   document.addEventListener('keydown',key);window.addEventListener('resize',rs);
-  cleanup=()=>{document.removeEventListener('keydown',key);window.removeEventListener('resize',rs);if(audio)audio.pause()};
+  cleanup=()=>{document.removeEventListener('keydown',key);window.removeEventListener('resize',rs)};
   render();
-}
-
-/* ====================== áudio de referência ====================== */
-function mountAudio(el,song,relayout){
-  const a=new Audio();a.preload='metadata';a.preservesPitch=true;a.mozPreservesPitch=true;a.webkitPreservesPitch=true;
-  let list=[],A=null,B=null,loop=false,rate=1;
-  const fmt=s=>isFinite(s)?Math.floor(s/60)+':'+String(Math.floor(s%60)).padStart(2,'0'):'0:00';
-  const draw=(msg)=>{
-    el.innerHTML='<div class="audio">'+(msg?'<span class="hint" style="margin:0">'+esc(msg)+'</span>':
-      (list.length>1?'<select id="as" aria-label="Escolher áudio">'+list.map((x,i)=>'<option value="'+i+'">'+esc(x.titulo||'Áudio '+(i+1))+'</option>').join('')+'</select>':'')+
-      '<button class="tool" id="pl" aria-label="Tocar">▶</button><input type="range" id="sk" min="0" max="1000" value="0" aria-label="Posição"><span class="t" id="tm">0:00 / 0:00</span>'+
-      '<span class="spd" role="group" aria-label="Velocidade">'+[0.5,0.6,0.75,0.85,1].map(v=>'<button data-v="'+v+'" class="'+(v===rate?'on':'')+'">'+(v===1?'1x':String(v).replace('.',',')+'x')+'</button>').join('')+'</span>'+
-      '<button class="tool" id="ma">A</button><button class="tool" id="mb">B</button><button class="tool" id="lo">Repetir A–B</button>')+
-      (canEdit()&&navigator.onLine?'<label class="tool" style="display:inline-flex;align-items:center;cursor:pointer">Enviar MP3<input type="file" id="up" accept="audio/*,.mp3,.m4a,.wav,.ogg,.aac" hidden></label>':'')+
-      (canEdit()&&list.length?'<button class="tool" id="rm">Remover</button>':'')+'</div>';
-    relayout();
-    const up=$('#up',el);if(up)up.onchange=async()=>{const f=up.files[0];if(!f)return;draw('Enviando '+f.name+'…');try{await be.uploadAudio(song.id,f);toast('Áudio enviado');await load()}catch(e){draw(errMsg(e))}};
-    if(msg)return;
-    const pl=$('#pl',el),sk=$('#sk',el),tm=$('#tm',el);
-    pl.onclick=()=>{if(a.paused)a.play().catch(()=>toast('Toque de novo para tocar'));else a.pause()};
-    a.onplay=()=>{pl.textContent='❚❚'};a.onpause=()=>{pl.textContent='▶'};
-    a.ontimeupdate=()=>{sk.value=a.duration?Math.round(a.currentTime/a.duration*1000):0;tm.textContent=fmt(a.currentTime)+' / '+fmt(a.duration);if(loop&&A!=null&&B!=null&&a.currentTime>=B)a.currentTime=A};
-    sk.oninput=()=>{if(a.duration)a.currentTime=sk.value/1000*a.duration};
-    $$('.spd button',el).forEach(b=>b.onclick=()=>{rate=+b.dataset.v;a.playbackRate=rate;$$('.spd button',el).forEach(x=>x.classList.toggle('on',x===b))});
-    $('#ma',el).onclick=()=>{A=a.currentTime;$('#ma',el).textContent='A '+fmt(A)};
-    $('#mb',el).onclick=()=>{B=a.currentTime;$('#mb',el).textContent='B '+fmt(B)};
-    $('#lo',el).onclick=()=>{if(A==null||B==null||B<=A){toast('Marque A e depois B, com B depois de A');return}loop=!loop;$('#lo',el).classList.toggle('on',loop);if(loop)a.currentTime=A};
-    const as=$('#as',el);if(as)as.onchange=()=>pick(+as.value);
-    const rm=$('#rm',el);if(rm)rm.onclick=()=>askConfirm('Remover este áudio da música?',async()=>{try{await be.deleteAudio(list[as?+as.value:0]);await load()}catch(e){toast(errMsg(e))}},'Remover');
-  };
-  const pick=async i=>{try{a.src=await be.audioUrl(list[i].caminho);a.playbackRate=rate;A=B=null;loop=false}catch(e){draw(errMsg(e))}};
-  const load=async()=>{
-    if(!navigator.onLine){draw('O áudio de referência precisa de internet.');return}
-    draw('Carregando áudio…');
-    try{list=await be.audios(song.id)}catch(e){draw(errMsg(e));return}
-    if(!list.length){draw(canEdit()?'Esta música ainda não tem áudio. Envie um MP3 de referência.':'Esta música ainda não tem áudio de referência.');return}
-    draw();await pick(0);
-  };
-  load();
-  return a;
 }
 
 /* ====================== editor ====================== */
@@ -243,7 +208,7 @@ function viewSetlist(id){
   const ed=canEditSet(sl);
   const draw=()=>{
     view.innerHTML='<div class="page-pad"><div class="rep-head"><div><h2 class="view" style="margin-bottom:2px">'+esc(sl.name)+'</h2><div class="meta">'+esc([fmtDate(sl.date),sl.type].filter(Boolean).join(', '))+(ed?' <button class="btn ghost" id="me" style="padding:3px 10px;margin-left:6px">Alterar</button>':'')+'</div></div>'+
-      '<div class="btns"><button class="btn gold" id="play"'+(sl.items.length?'':' disabled')+'>Modo palco</button><button class="btn" id="pdf"'+(sl.items.length?'':' disabled')+'>PDF com índice</button><button class="btn ghost" id="exp">Exportar</button>'+(ed?'<button class="btn ghost danger" id="del">Excluir</button>':'')+'</div></div>'+
+      '<div class="btns"><button class="btn gold" id="play"'+(sl.items.length?'':' disabled')+'>Modo palco</button><button class="btn" id="pdf"'+(sl.items.length?'':' disabled')+'>PDF com índice</button><button class="btn" id="wd"'+(sl.items.length?'':' disabled')+' title="Só as letras, uma música por página, para montar os slides">Word para data show</button><button class="btn ghost" id="exp">Exportar</button>'+(ed?'<button class="btn ghost danger" id="del">Excluir</button>':'')+'</div></div>'+
       '<ol class="items">'+sl.items.map((it,i)=>{const s=byId.get(it.sid);if(!s)return'<li class="item"><span class="num">'+(i+1)+'</span><span class="nm">Música removida</span>'+(ed?'<span class="mv"><button data-a="rm" data-i="'+i+'" aria-label="Remover">✕</button></span>':'<span></span>')+'</li>';
         const ks=keyChoices(s);
         return'<li class="item"><span class="num">'+(i+1)+'</span><a class="nm" href="#/m/'+encodeURIComponent(s.id)+'?r='+sl.id+'&i='+i+'">'+esc(s.t)+'</a>'+(ed?'<span class="mv"><button data-a="up" data-i="'+i+'" aria-label="Subir">↑</button><button data-a="dn" data-i="'+i+'" aria-label="Descer">↓</button><button data-a="rm" data-i="'+i+'" aria-label="Remover">✕</button></span>':'<span></span>')+
@@ -257,6 +222,7 @@ function viewSetlist(id){
     $('#play').onclick=()=>location.hash='#/palco/'+sl.id+'/0';
     $('#pdf').onclick=()=>printSetlist(sl);
     $('#exp').onclick=()=>exportSetlist(sl);
+    $('#wd').onclick=()=>exportWord(sl);
     if($('#del'))$('#del').onclick=()=>askConfirm('Excluir o repertório “'+sl.name+'”? As músicas continuam na biblioteca.',()=>{sl.del=true;saveSets(sl);location.hash='#/r'});
     $$('.mv button').forEach(b=>b.onclick=()=>{const i=+b.dataset.i,a=b.dataset.a;const it=sl.items;if(a==='rm')it.splice(i,1);else{const j=a==='up'?i-1:i+1;if(j<0||j>=it.length)return;[it[i],it[j]]=[it[j],it[i]]}saveSets(sl);draw()});
     $$('[data-f]').forEach(el=>el.onchange=()=>{const it=sl.items[+el.dataset.i];const f=el.dataset.f;it[f]=f==='note'?el.value:+el.value;if(f!=='note')el.classList.toggle('chg',+el.value!==0);saveSets(sl)});
