@@ -1,5 +1,20 @@
 /* ====================== enviar músicas (PDF, Word, texto, link) ====================== */
 const AUDIO_EXT=/\.(mp3|m4a|wav|ogg|aac|flac)$/i;
+/* cifra vinda do link do Cifra Club → formato de música do importador */
+function linkSong(d){
+  const src=String(d.texto||'').split('\n'),lines=[];
+  for(const l of src){const m=/^(\s*\[[^\]]+\])\s+(\S.*)$/.exec(l);if(m&&CSImport.isChordLine(m[2])){lines.push(m[1].trim());lines.push(m[2])}else lines.push(l)}
+  let intro='';
+  if(/^\[\s*intro/i.test((lines[0]||'').trim())&&lines[1]&&CSImport.isChordLine(lines[1])){let j=1;const parts=[];while(j<lines.length&&lines[j].trim()&&CSImport.isChordLine(lines[j])){parts.push(lines[j].trim());j++}intro=parts.join(' ').replace(/\s+/g,' ');lines.splice(0,j)}
+  const segs=CSImport.segment(CSImport.parseTxt([d.titulo||'Sem título','Tom: '+(d.tom||'C'),''].concat(lines).join('\n')),d.titulo||'Sem título');
+  const raw=segs.length?[].concat(...segs.map((x,i)=>i?[''].concat(x.title_full?[x.title_full]:[],x.raw):x.raw)):lines;
+  const prop=segs.length?Math.max(...segs.map(x=>x.prop||0)):0;
+  const roots=new Set();for(const l of raw)if(CSImport.isChordLine(l))for(const c of l.trim().split(/\s+/)){const m=/^([A-G][#b]?)/.exec(c);if(m)roots.add(m[1])}
+  const first=(()=>{for(const l of raw)if(CSImport.isChordLine(l)){const m=/^([A-G][#b]?m?)/.exec(l.trim());if(m)return m[1]}const m=/^([A-G][#b]?m?)/.exec(intro);return m?m[1]:''})();
+  const tr=/^([A-G][#b]?)/.exec(d.tom||'');const k=tr&&roots.has(tr[1])?d.tom:first;
+  const note=[d.capo?'Capo na '+d.capo+'ª casa (Cifra Club)':'',d.tom&&k!==d.tom?'No Cifra Club: tom '+d.tom:''].filter(Boolean).join('; ');
+  return {title_full:d.titulo||'Sem título',a:d.artista||'',k,intro,note,raw,prop};
+}
 function viewUpload(){
   let items=[],audios=[];const global=new Set();
   view.innerHTML='<div class="page-pad"><h2 class="view">Enviar músicas</h2>'+
@@ -29,20 +44,6 @@ function viewUpload(){
       catch(e){box.className='msg err';box.textContent=f.name+': '+(e.message||e)}
     }
     draw();
-  }
-  function linkSong(d){
-    const src=String(d.texto||'').split('\n'),lines=[];
-    for(const l of src){const m=/^(\s*\[[^\]]+\])\s+(\S.*)$/.exec(l);if(m&&CSImport.isChordLine(m[2])){lines.push(m[1].trim());lines.push(m[2])}else lines.push(l)}
-    let intro='';
-    if(/^\[\s*intro/i.test((lines[0]||'').trim())&&lines[1]&&CSImport.isChordLine(lines[1])){let j=1;const parts=[];while(j<lines.length&&lines[j].trim()&&CSImport.isChordLine(lines[j])){parts.push(lines[j].trim());j++}intro=parts.join(' ').replace(/\s+/g,' ');lines.splice(0,j)}
-    const segs=CSImport.segment(CSImport.parseTxt([d.titulo||'Sem título','Tom: '+(d.tom||'C'),''].concat(lines).join('\n')),d.titulo||'Sem título');
-    const raw=segs.length?[].concat(...segs.map((x,i)=>i?[''].concat(x.title_full?[x.title_full]:[],x.raw):x.raw)):lines;
-    const prop=segs.length?Math.max(...segs.map(x=>x.prop||0)):0;
-    const roots=new Set();for(const l of raw)if(CSImport.isChordLine(l))for(const c of l.trim().split(/\s+/)){const m=/^([A-G][#b]?)/.exec(c);if(m)roots.add(m[1])}
-    const first=(()=>{for(const l of raw)if(CSImport.isChordLine(l)){const m=/^([A-G][#b]?m?)/.exec(l.trim());if(m)return m[1]}const m=/^([A-G][#b]?m?)/.exec(intro);return m?m[1]:''})();
-    const tr=/^([A-G][#b]?)/.exec(d.tom||'');const k=tr&&roots.has(tr[1])?d.tom:first;
-    const note=[d.capo?'Capo na '+d.capo+'ª casa (Cifra Club)':'',d.tom&&k!==d.tom?'No Cifra Club: tom '+d.tom:''].filter(Boolean).join('; ');
-    return {title_full:d.titulo||'Sem título',a:d.artista||'',k,intro,note,raw,prop};
   }
   function guessSong(name){const n=norm(name.replace(/\.[^.]+$/,'')).replace(/[_-]+/g,' ');let best=null,sc=0;for(const s of SONGS){const t=norm(s.t);if(n.includes(t)&&t.length>sc){best=s.id;sc=t.length}}return best}
   function addSongs(fname,songs,file){
@@ -106,10 +107,11 @@ function viewUpload(){
 
 /* ====================== administração ====================== */
 async function viewAdmin(){
-  view.innerHTML='<div class="page-pad"><h2 class="view">Administração</h2><h3 class="grp">Pessoas</h3><div id="us" class="users"><p class="hint">Carregando…</p></div>'+
+  view.innerHTML='<div class="page-pad"><h2 class="view">Administração</h2><div class="adm-top"><a class="btn gold" href="#/enviar">Enviar músicas</a><button class="btn" id="anm">Nova música</button><a class="btn" href="#/r/importar">Importar repertório</a></div><h3 class="grp">Pessoas</h3><div id="us" class="users"><p class="hint">Carregando…</p></div>'+
     '<h3 class="grp">Acervo</h3><p class="hint">'+SONGS.length+' músicas na nuvem. Para carregar o acervo inicial (caderno ASP e músicas da missa), escolha o arquivo <b>acervo-inicial.json</b> da pasta do projeto. Músicas que já existem não são sobrescritas.</p>'+
     '<div class="btns"><label class="btn gold">Importar acervo (.json)<input type="file" id="ia" accept=".json,application/json" hidden></label><button class="btn ghost" id="ea">Exportar cópia de segurança</button></div><div id="ip"></div></div>';
   $('#ia').onchange=e=>importAcervo(e.target.files[0]);
+  $('#anm').onclick=()=>openEditor(null);
   $('#ea').onclick=()=>download('cifra-smart-backup-'+today()+'.json',JSON.stringify({app:'cifra-smart',v:2,songs:SONGS.map(s=>({id:s.id,t:s.t,a:s.a,k:s.k,intro:s.intro,note:s.note,raw:s.raw,tags:s.tags,c:s.c,review:s.review,src:s.src})),setlists:setlists.filter(s=>!s.del).map(s=>Object.assign({},s,{owner:undefined}))}));
   let list=[];
   const draw=()=>{

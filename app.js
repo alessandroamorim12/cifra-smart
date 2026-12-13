@@ -342,6 +342,7 @@ function route(){
   $$('.tabs a').forEach(a=>a.classList.toggle('on',a.dataset.tab===tab));
   window.scrollTo(0,0);
   if(parts[0]==='m'&&parts[1])return viewSong(decodeURIComponent(parts[1]),q);
+  if(parts[0]==='r'&&parts[1]==='importar')return viewImportSet();
   if(parts[0]==='r'&&parts[1])return viewSetlist(parts[1]);
   if(parts[0]==='r')return viewSetlists();
   if(parts[0]==='palco')return viewStage(parts[1],+parts[2]||0);
@@ -517,10 +518,11 @@ const TYPES=['Missa','Grupo de oração','Encontro / acampamento','Retiro','Ensa
 const fmtDate=d=>d?new Date(d+'T12:00:00').toLocaleDateString('pt-BR',{day:'2-digit',month:'2-digit',year:'numeric'}):'';
 function viewSetlists(){
   const list=setlists.filter(s=>!s.del).sort((a,b)=>(b.date||'').localeCompare(a.date||''));
-  view.innerHTML='<div class="page-pad"><div class="rep-head"><h2 class="view">Repertórios</h2><div class="btns"><button class="btn gold" id="nw">Novo repertório</button><label class="btn ghost">Importar arquivo<input type="file" id="imp" accept=".json,application/json" hidden></label></div></div>'+
+  view.innerHTML='<div class="page-pad"><div class="rep-head"><h2 class="view">Repertórios</h2><div class="btns"><button class="btn gold" id="nw">Novo repertório</button><button class="btn" id="ir">Importar de PDF, Word ou link</button><label class="btn ghost">Abrir .json<input type="file" id="imp" accept=".json,application/json" hidden></label></div></div>'+
     (list.length?'<ul class="list">'+list.map(s=>'<li><a href="#/r/'+s.id+'"><span class="t">'+esc(s.name)+'</span><span class="a">'+esc([fmtDate(s.date),s.type,s.items.length+' música'+(s.items.length===1?'':'s')].filter(Boolean).join(', '))+'</span></a></li>').join('')+'</ul>':
     '<p class="empty">Nenhum repertório ainda. Crie um para o próximo encontro, grupo de oração ou missa e escolha as músicas, o tom e o capo de cada uma.</p>')+'</div>';
   $('#nw').onclick=()=>{if(needLogin('criar repertórios'))return;editSetlistMeta(null)};
+  $('#ir').onclick=()=>{if(needLogin('importar repertórios'))return;location.hash='#/r/importar'};
   $('#imp').onclick=e=>{if(needLogin('importar repertórios'))e.preventDefault()};
   $('#imp').onchange=e=>importSetlist(e.target.files[0]);
 }
@@ -528,8 +530,8 @@ function editSetlistMeta(sl,after,onNew,presetType){
   const s=sl||{name:presetType==='Missa'?'Missa '+fmtDate(today()):'',date:today(),type:presetType||'Grupo de oração'};
   openModal('<h3>'+(sl?'Dados do repertório':presetType==='Missa'?'Montar missa':'Novo repertório')+'</h3><div class="field"><label for="sn">Nome do evento</label><input id="sn" value="'+esc(s.name)+'" placeholder="Ex.: Acampamento ASP 2027"></div>'+
     '<div class="grid2"><div class="field"><label for="sd">Data</label><input id="sd" type="date" value="'+esc(s.date||'')+'"></div><div class="field"><label for="sy">Tipo</label><select id="sy">'+TYPES.map(t=>'<option'+(t===s.type?' selected':'')+'>'+t+'</option>').join('')+'</select></div></div>'+
-    '<div class="btns"><button class="btn gold" id="ok">'+(sl?'Salvar':'Criar')+'</button><button class="btn ghost" id="cx">Cancelar</button></div>',
-  ()=>{$('#cx').onclick=closeModal;$('#sn').focus();$('#ok').onclick=()=>{
+    '<div class="btns"><button class="btn gold" id="ok">'+(sl?'Salvar':'Criar')+'</button><button class="btn ghost" id="cx">Cancelar</button></div>'+(sl?'':'<p class="hint" style="margin-top:14px">Já tem a lista pronta? <button class="lnk" id="toimp">Importar de PDF, Word ou link</button></p>'),
+  ()=>{$('#cx').onclick=closeModal;$('#sn').focus();if($('#toimp'))$('#toimp').onclick=()=>{closeModal();location.hash='#/r/importar'};$('#ok').onclick=()=>{
     const name=$('#sn').value.trim();if(!name){$('#sn').focus();return}
     if(sl){Object.assign(sl,{name,date:$('#sd').value,type:$('#sy').value});saveSets(sl);closeModal();after&&after();return}
     const n={id:uid(),name,date:$('#sd').value,type:$('#sy').value,items:[],owner:PERFIL&&PERFIL.id};
@@ -817,6 +819,21 @@ async function exportWord(sl){
 
 /* ====================== enviar músicas (PDF, Word, texto, link) ====================== */
 const AUDIO_EXT=/\.(mp3|m4a|wav|ogg|aac|flac)$/i;
+/* cifra vinda do link do Cifra Club → formato de música do importador */
+function linkSong(d){
+  const src=String(d.texto||'').split('\n'),lines=[];
+  for(const l of src){const m=/^(\s*\[[^\]]+\])\s+(\S.*)$/.exec(l);if(m&&CSImport.isChordLine(m[2])){lines.push(m[1].trim());lines.push(m[2])}else lines.push(l)}
+  let intro='';
+  if(/^\[\s*intro/i.test((lines[0]||'').trim())&&lines[1]&&CSImport.isChordLine(lines[1])){let j=1;const parts=[];while(j<lines.length&&lines[j].trim()&&CSImport.isChordLine(lines[j])){parts.push(lines[j].trim());j++}intro=parts.join(' ').replace(/\s+/g,' ');lines.splice(0,j)}
+  const segs=CSImport.segment(CSImport.parseTxt([d.titulo||'Sem título','Tom: '+(d.tom||'C'),''].concat(lines).join('\n')),d.titulo||'Sem título');
+  const raw=segs.length?[].concat(...segs.map((x,i)=>i?[''].concat(x.title_full?[x.title_full]:[],x.raw):x.raw)):lines;
+  const prop=segs.length?Math.max(...segs.map(x=>x.prop||0)):0;
+  const roots=new Set();for(const l of raw)if(CSImport.isChordLine(l))for(const c of l.trim().split(/\s+/)){const m=/^([A-G][#b]?)/.exec(c);if(m)roots.add(m[1])}
+  const first=(()=>{for(const l of raw)if(CSImport.isChordLine(l)){const m=/^([A-G][#b]?m?)/.exec(l.trim());if(m)return m[1]}const m=/^([A-G][#b]?m?)/.exec(intro);return m?m[1]:''})();
+  const tr=/^([A-G][#b]?)/.exec(d.tom||'');const k=tr&&roots.has(tr[1])?d.tom:first;
+  const note=[d.capo?'Capo na '+d.capo+'ª casa (Cifra Club)':'',d.tom&&k!==d.tom?'No Cifra Club: tom '+d.tom:''].filter(Boolean).join('; ');
+  return {title_full:d.titulo||'Sem título',a:d.artista||'',k,intro,note,raw,prop};
+}
 function viewUpload(){
   let items=[],audios=[];const global=new Set();
   view.innerHTML='<div class="page-pad"><h2 class="view">Enviar músicas</h2>'+
@@ -846,20 +863,6 @@ function viewUpload(){
       catch(e){box.className='msg err';box.textContent=f.name+': '+(e.message||e)}
     }
     draw();
-  }
-  function linkSong(d){
-    const src=String(d.texto||'').split('\n'),lines=[];
-    for(const l of src){const m=/^(\s*\[[^\]]+\])\s+(\S.*)$/.exec(l);if(m&&CSImport.isChordLine(m[2])){lines.push(m[1].trim());lines.push(m[2])}else lines.push(l)}
-    let intro='';
-    if(/^\[\s*intro/i.test((lines[0]||'').trim())&&lines[1]&&CSImport.isChordLine(lines[1])){let j=1;const parts=[];while(j<lines.length&&lines[j].trim()&&CSImport.isChordLine(lines[j])){parts.push(lines[j].trim());j++}intro=parts.join(' ').replace(/\s+/g,' ');lines.splice(0,j)}
-    const segs=CSImport.segment(CSImport.parseTxt([d.titulo||'Sem título','Tom: '+(d.tom||'C'),''].concat(lines).join('\n')),d.titulo||'Sem título');
-    const raw=segs.length?[].concat(...segs.map((x,i)=>i?[''].concat(x.title_full?[x.title_full]:[],x.raw):x.raw)):lines;
-    const prop=segs.length?Math.max(...segs.map(x=>x.prop||0)):0;
-    const roots=new Set();for(const l of raw)if(CSImport.isChordLine(l))for(const c of l.trim().split(/\s+/)){const m=/^([A-G][#b]?)/.exec(c);if(m)roots.add(m[1])}
-    const first=(()=>{for(const l of raw)if(CSImport.isChordLine(l)){const m=/^([A-G][#b]?m?)/.exec(l.trim());if(m)return m[1]}const m=/^([A-G][#b]?m?)/.exec(intro);return m?m[1]:''})();
-    const tr=/^([A-G][#b]?)/.exec(d.tom||'');const k=tr&&roots.has(tr[1])?d.tom:first;
-    const note=[d.capo?'Capo na '+d.capo+'ª casa (Cifra Club)':'',d.tom&&k!==d.tom?'No Cifra Club: tom '+d.tom:''].filter(Boolean).join('; ');
-    return {title_full:d.titulo||'Sem título',a:d.artista||'',k,intro,note,raw,prop};
   }
   function guessSong(name){const n=norm(name.replace(/\.[^.]+$/,'')).replace(/[_-]+/g,' ');let best=null,sc=0;for(const s of SONGS){const t=norm(s.t);if(n.includes(t)&&t.length>sc){best=s.id;sc=t.length}}return best}
   function addSongs(fname,songs,file){
@@ -923,10 +926,11 @@ function viewUpload(){
 
 /* ====================== administração ====================== */
 async function viewAdmin(){
-  view.innerHTML='<div class="page-pad"><h2 class="view">Administração</h2><h3 class="grp">Pessoas</h3><div id="us" class="users"><p class="hint">Carregando…</p></div>'+
+  view.innerHTML='<div class="page-pad"><h2 class="view">Administração</h2><div class="adm-top"><a class="btn gold" href="#/enviar">Enviar músicas</a><button class="btn" id="anm">Nova música</button><a class="btn" href="#/r/importar">Importar repertório</a></div><h3 class="grp">Pessoas</h3><div id="us" class="users"><p class="hint">Carregando…</p></div>'+
     '<h3 class="grp">Acervo</h3><p class="hint">'+SONGS.length+' músicas na nuvem. Para carregar o acervo inicial (caderno ASP e músicas da missa), escolha o arquivo <b>acervo-inicial.json</b> da pasta do projeto. Músicas que já existem não são sobrescritas.</p>'+
     '<div class="btns"><label class="btn gold">Importar acervo (.json)<input type="file" id="ia" accept=".json,application/json" hidden></label><button class="btn ghost" id="ea">Exportar cópia de segurança</button></div><div id="ip"></div></div>';
   $('#ia').onchange=e=>importAcervo(e.target.files[0]);
+  $('#anm').onclick=()=>openEditor(null);
   $('#ea').onclick=()=>download('cifra-smart-backup-'+today()+'.json',JSON.stringify({app:'cifra-smart',v:2,songs:SONGS.map(s=>({id:s.id,t:s.t,a:s.a,k:s.k,intro:s.intro,note:s.note,raw:s.raw,tags:s.tags,c:s.c,review:s.review,src:s.src})),setlists:setlists.filter(s=>!s.del).map(s=>Object.assign({},s,{owner:undefined}))}));
   let list=[];
   const draw=()=>{
@@ -1058,5 +1062,179 @@ be=makeBackend();
 be.onAuth(ev=>{if(ev==='PASSWORD_RECOVERY'){recovering=true;showGate('nova')}if(ev==='USER_UPDATED')recovering=false});
 if('serviceWorker' in navigator&&location.protocol==='https:')navigator.serviceWorker.register('sw.js').catch(()=>{});
 start();
+
+/* ====================== importar repertório (PDF, Word, texto ou link) ====================== */
+/* Lê a lista de músicas, reconhece as que já estão no acervo (entram como referência e
+   ganham o rótulo da parte da missa) e cadastra as que faltam, já com os rótulos. */
+const nk=s=>norm(s).replace(/[^a-z0-9 ]+/g,' ').replace(/\s+/g,' ').trim();
+const toks=s=>new Set(nk(s).split(' ').filter(w=>w.length>2));
+function titleScore(a,b){
+  const x=nk(a),y=nk(b);if(!x||!y)return 0;if(x===y)return 1;
+  if(x.length>=6&&y.length>=6&&(x.includes(y)||y.includes(x)))return .82;
+  const A=toks(a),B=toks(b);if(!A.size||!B.size)return 0;let i=0;for(const w of A)if(B.has(w))i++;return i/(A.size+B.size-i);
+}
+function titleCands(t,artist,n=6){
+  const out=[];
+  for(const s of SONGS){let sc=titleScore(t,s.t);if(sc<.34)continue;if(artist&&s.a)sc+=titleScore(artist,s.a)>.5?.1:-.05;out.push([sc,s])}
+  return out.sort((a,b)=>b[0]-a[0]).slice(0,n);
+}
+/* nome de rótulo canônico para um texto de parte ("ENTRADA", "Ato penitencial", "Comunhão 2"…) */
+function partTag(txt){
+  const t=nk(txt).replace(/\s*\d+$/,'');if(!t)return '';
+  const hit=TAGS.find(g=>nk(g.nome)===t);if(hit)return hit.nome;
+  const kw=CSImport.tagsFromText(txt);return kw[0]||'';
+}
+const PART_NAMES=()=>TAGS.filter(t=>t.grupo==='missa'||t.grupo==='tempo').map(t=>t.nome).concat(['Canto de entrada','Acolhida','Ação de graças','Pós-comunhão','Canto final','Saída','Ofertório','Comunhão','Salmo responsorial','Aclamação ao Evangelho']);
+function splitPart(line){
+  const m=/^(.{2,40}?)\s*(?::|\s[-–—]\s|[-–—]\s)\s*(.+)$/.exec(line);
+  if(m){const head=m[1].replace(/\s*\d+\s*$/,'').trim();const t=nk(head);if(PART_NAMES().some(p=>nk(p)===t)||(partTag(head)&&TAGS.some(g=>g.nome===partTag(head)&&nk(g.nome)===t)))return [head,m[2].trim()]}
+  return ['',line];
+}
+const isPartHeader=line=>{const t=nk(line).replace(/\s*\d+$/,'');return !!t&&PART_NAMES().some(p=>nk(p)===t)};
+
+/* entradas a partir de uma lista só de títulos */
+function entriesFromLines(lines){
+  const out=[];let cur='';
+  for(let raw of lines){
+    let l=String(raw).replace(/\t/g,' ').trim();
+    if(!l||CSImport.isChordLine(l))continue;
+    l=l.replace(/^\s*(\d{1,3}\s*[.)\-–ºª]?|[-•*·▪●])\s*/,'').trim();if(!l)continue;
+    if(isPartHeader(l.replace(/[:\-–—]\s*$/,''))){cur=partTag(l.replace(/[:\-–—]\s*$/,''))||l.replace(/[:\-–—]\s*$/,'');continue}
+    let [part,rest]=splitPart(l);
+    let [title,paren]=CSImport.splitTitle(rest);
+    if(!part&&paren&&partTag(paren))part=partTag(paren);
+    let artist='';const dm=/^(.*?)\s+[-–—]\s+(.+)$/.exec(title);if(dm){title=dm[1];artist=dm[2]}
+    if(title.length<2||title.length>90)continue;
+    out.push({label:title,artist,part:part?partTag(part)||part:cur,song:null,url:''});
+  }
+  return out;
+}
+function decideMatch(e){
+  const c=titleCands(e.label,e.artist);
+  e.cands=c.map(x=>x[1]);
+  if(!e.choice){
+    const full=e.song&&CSImport.findMatch(e.song,SONGS);
+    if(full)e.choice=full.id;
+    else if(c.length&&c[0][0]>=.82)e.choice=c[0][1].id;
+    else if((e.song||e.url)&&canEdit())e.choice='new';
+    else e.choice=c.length&&c[0][0]>=.6?c[0][1].id:'';
+  }
+  if(e.choice&&e.choice!=='new'&&!e.cands.some(s=>s.id===e.choice)){const s=byId.get(e.choice);if(s)e.cands.unshift(s)}
+}
+
+function viewImportSet(){
+  if(!logged()){needLogin('importar repertórios');return}
+  let entries=[];
+  view.innerHTML='<div class="page-pad"><h2 class="view">Importar repertório</h2>'+
+    '<p class="hint">Envie a lista do evento em PDF, Word ou texto (só os títulos ou as cifras completas), ou cole links do Cifra Club: um por linha, ou o link de uma lista. As músicas que já estão no app entram direto e recebem o rótulo da parte da missa; as que faltam são cadastradas'+(canEdit()?'':' por um editor')+'.</p>'+
+    '<div class="grid2"><div class="field"><label for="in">Nome do evento</label><input id="in" placeholder="Ex.: Missa de domingo"></div><div class="grid2"><div class="field"><label for="id">Data</label><input id="id" type="date" value="'+today()+'"></div><div class="field"><label for="it">Tipo</label><select id="it">'+TYPES.map(t=>'<option>'+t+'</option>').join('')+'</select></div></div></div>'+
+    '<label class="drop" id="idrop"><input type="file" id="ifi" accept=".docx,.pdf,.txt" hidden><b>Escolher PDF, Word ou texto</b><p>ou arraste para cá</p></label>'+
+    '<div class="field" style="margin-top:12px"><label for="ilk">Ou links do Cifra Club (um por linha)</label><textarea id="ilk" rows="3" spellcheck="false" placeholder="https://www.cifraclub.com.br/artista/musica/"></textarea></div>'+
+    '<div class="btns"><button class="btn" id="ilr">Ler links</button><a class="btn ghost" href="#/r">Cancelar</a></div>'+
+    '<div id="iout"></div><div id="iact"></div></div>';
+  const drop=$('#idrop'),fi=$('#ifi');
+  ['dragenter','dragover'].forEach(ev=>drop.addEventListener(ev,e=>{e.preventDefault();drop.classList.add('over')}));
+  ['dragleave','drop'].forEach(ev=>drop.addEventListener(ev,e=>{e.preventDefault();drop.classList.remove('over')}));
+  drop.addEventListener('drop',e=>e.dataTransfer.files[0]&&readF(e.dataTransfer.files[0]));
+  fi.onchange=()=>{fi.files[0]&&readF(fi.files[0]);fi.value=''};
+  const busy=t=>{$('#iout').innerHTML='<p class="hint">'+esc(t)+'</p>'};
+  const fail=t=>{$('#iout').innerHTML='<p class="msg err">'+esc(t)+'</p>'};
+  async function readF(f){
+    busy('Lendo '+f.name+'…');
+    try{
+      const r=await CSImport.readFile(f);
+      const withChords=r.songs.filter(x=>x.raw.some(l=>CSImport.isChordLine(l))&&x.raw.some(l=>l.trim()&&!CSImport.isChordLine(l)));
+      let list;
+      if(withChords.length>=2||(withChords.length===1&&r.songs.length===1&&withChords[0].raw.filter(l=>l.trim()).length>8)){
+        const fileTags=CSImport.tagsFromText(r.name);
+        list=withChords.map(it=>{const [t,paren]=CSImport.splitTitle(it.title_full);const pt=partTag(paren)||fileTags.map(partTag).find(Boolean)||'';return{label:t,artist:it.a,part:pt,song:it,url:''}});
+      }else{
+        const lines=[].concat(...r.songs.map(x=>(x.title_full&&x.title_full!==r.name&&x.title_full!=='Sem título'?[x.title_full]:[]).concat(x.a?[x.a]:[],x.raw)));
+        list=entriesFromLines(lines);
+      }
+      if(!list.length){fail('Não encontrei músicas neste arquivo.');return}
+      if(!$('#in').value.trim())$('#in').value=r.name.replace(/[_]+/g,' ');
+      setEntries(list);
+    }catch(e){fail(f.name+': '+(e.message||e))}
+  }
+  $('#ilr').onclick=async()=>{
+    const urls=$('#ilk').value.split(/\s+/).map(x=>x.trim()).filter(x=>/^https?:\/\//i.test(x));
+    if(!urls.length){fail('Cole pelo menos um link.');return}
+    if(!navigator.onLine){fail('Ler links precisa de internet.');return}
+    const b=$('#ilr');b.disabled=true;const list=[];const errs=[];
+    for(let k=0;k<urls.length;k++){
+      busy('Lendo link '+(k+1)+' de '+urls.length+'…');
+      try{const d=await be.importLink(urls[k]);
+        if(d.lista)for(const x of d.lista)list.push({label:x.titulo,artist:'',part:'',song:null,url:x.url});
+        else{const sg=linkSong(d);list.push({label:sg.title_full,artist:sg.a,part:'',song:sg,url:urls[k],capo:d.capo||0})}
+      }catch(e){errs.push(urls[k]+': '+(e.message||e))}
+    }
+    b.disabled=false;
+    if(!list.length){fail(errs.join('\n')||'Nada encontrado nos links.');return}
+    setEntries(list);if(errs.length)$('#iout').insertAdjacentHTML('afterbegin','<p class="msg err">'+errs.map(esc).join('<br>')+'</p>');
+  };
+  function setEntries(list){
+    entries=list.map(e=>Object.assign({inc:true,choice:''},e));
+    entries.forEach(decideMatch);
+    if(entries.filter(e=>TAGS.some(t=>t.grupo==='missa'&&t.nome===e.part)).length>=3)$('#it').value='Missa';
+    draw();
+  }
+  function optHTML(e){
+    const o=[];
+    if(e.song||e.url){if(canEdit())o.push('<option value="new"'+(e.choice==='new'?' selected':'')+'>Cadastrar como música nova</option>')}
+    for(const s of e.cands)o.push('<option value="'+esc(s.id)+'"'+(e.choice===s.id?' selected':'')+'>No app: '+esc(s.t)+(s.a?' ('+esc(s.a)+')':'')+'</option>');
+    o.push('<option value=""'+(!e.choice?' selected':'')+'>Não está no app (deixar de fora)</option>');
+    return o.join('');
+  }
+  function draw(){
+    $('#iout').innerHTML='<h3 class="grp" style="margin-top:18px">'+entries.length+' música'+(entries.length===1?'':'s')+' encontrada'+(entries.length===1?'':'s')+'</h3><ol class="items imp">'+entries.map((e,i)=>{
+      const st=e.choice==='new'?'<span class="st nova">Nova</span>':e.choice?'<span class="st ref">No app</span>':'<span class="st off">Fora</span>';
+      return '<li class="item'+(e.inc?'':' off')+'" data-i="'+i+'"><span class="num"><input type="checkbox" class="inc"'+(e.inc?' checked':'')+' aria-label="Incluir"></span><span class="nm">'+esc(e.label)+(e.artist?' <small class="hint" style="margin:0">'+esc(e.artist)+'</small>':'')+' '+st+'</span><span></span>'+
+        '<div class="opts"><input class="nt pt" value="'+esc(e.part||'')+'" placeholder="Parte da missa ou rótulo (ex.: Entrada)" aria-label="Parte"><select class="ch" aria-label="Música">'+optHTML(e)+'</select><input class="nt sq" placeholder="Procurar outra no app…" aria-label="Procurar no app"></div></li>'}).join('')+'</ol>';
+    $$('#iout li[data-i]').forEach(li=>{const e=entries[+li.dataset.i];
+      $('.inc',li).onchange=ev=>{e.inc=ev.target.checked;li.classList.toggle('off',!e.inc);act()};
+      $('.pt',li).oninput=ev=>{e.part=ev.target.value};
+      $('.ch',li).onchange=ev=>{e.choice=ev.target.value;draw()};
+      $('.sq',li).oninput=ev=>{const q=ev.target.value.trim();if(q.length<2)return;const ws=norm(q).split(/\s+/);const f=SONGS.filter(s=>ws.every(w=>norm(s.t+' '+s.a).includes(w))).slice(0,8);if(f.length){e.cands=f;$('.ch',li).innerHTML=optHTML(e)}};
+    });
+    act();
+  }
+  function act(){
+    const inc=entries.filter(e=>e.inc&&e.choice);const nNew=inc.filter(e=>e.choice==='new').length;
+    $('#iact').innerHTML=entries.length?'<div class="msg">'+inc.length+' no repertório'+(nNew?', '+nNew+' nova'+(nNew>1?'s':'')+' no acervo':'')+(entries.length-inc.length?', '+(entries.length-inc.length)+' de fora':'')+'.</div><div class="btns"><button class="btn gold" id="isv"'+(inc.length?'':' disabled')+'>Criar repertório</button></div>':'';
+    const b=$('#isv');if(b)b.onclick=save;
+  }
+  async function save(){
+    const name=$('#in').value.trim();if(!name){$('#in').focus();toast('Dê um nome ao repertório');return}
+    const b=$('#isv');b.disabled=true;b.textContent='Salvando…';
+    try{
+      const taken=new Set(cacheSongs.map(s=>s.id));const news=[],updates=new Map(),items=[];
+      for(const e of entries){
+        if(!e.inc||!e.choice)continue;
+        const tag=partTag(e.part||'');const note=tag||String(e.part||'').trim();
+        let sid=e.choice,capo=e.capo||0;
+        if(e.choice==='new'){
+          let sg=e.song;
+          if(!sg&&e.url){b.textContent='Buscando '+e.label+'…';const d=await be.importLink(e.url);sg=linkSong(d);capo=d.capo||0}
+          if(!sg)continue;
+          const [base,paren]=CSImport.splitTitle(sg.title_full||e.label);
+          const tags=new Set(CSImport.tagsFromText(paren).concat(tag?[tag]:[]));
+          const s={id:CSImport.slugify(base,taken),t:base,a:sg.a||e.artist||'',k:sg.k||'',intro:sg.intro||'',note:sg.note||'',raw:sg.raw,tags:sortTags([...tags]),review:[],c:null,src:'Importado com o repertório “'+name+'”',isNew:true};
+          news.push(s);sid=s.id;
+        }else if(tag&&canEdit()){
+          const s=updates.get(sid)||byId.get(sid);
+          if(s&&!(s.tags||[]).includes(tag))updates.set(sid,Object.assign({},s,{tags:sortTags((s.tags||[]).concat(tag))}));
+        }
+        items.push({sid,semi:0,capo,note});
+      }
+      if(news.length){b.textContent='Cadastrando '+news.length+' música(s)…';await be.saveSongs(news);news.forEach(s=>{delete s.isNew;s.upd=new Date().toISOString()});mergeSongs(news)}
+      if(updates.size){b.textContent='Adicionando rótulos…';const ups=[...updates.values()];await be.saveSongs(ups);ups.forEach(s=>s.upd=new Date().toISOString());mergeSongs(ups)}
+      const n={id:uid(),name,date:$('#id').value,type:$('#it').value,items,owner:PERFIL&&PERFIL.id};
+      setlists.push(n);saveSets(n);
+      toast('Repertório criado: '+items.length+' música(s)'+(news.length?', '+news.length+' nova(s) no acervo':'')+(updates.size?', '+updates.size+' com rótulo novo':''));
+      location.hash='#/r/'+n.id;
+    }catch(e){b.disabled=false;b.textContent='Criar repertório';toast(errMsg(e))}
+  }
+}
 
 })();

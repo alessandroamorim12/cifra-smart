@@ -1,5 +1,5 @@
 // Cifra Smart: busca uma cifra do Cifra Club pelo link e devolve título, artista, tom e texto.
-// Só atende usuários aprovados com papel de editor ou administrador.
+// Só atende usuários com cadastro aprovado (checado via cs_aprovado); cadastrar música nova continua exigindo editor.
 import { createClient } from "npm:@supabase/supabase-js@2";
 
 const CORS = {
@@ -62,16 +62,41 @@ function parse(html: string) {
   return { titulo, artista, tom, capo: capoM ? +capoM[1] : 0, texto: text };
 }
 
-Deno.serve(async (req) => {
+/* página sem cifra (lista, repertório, artista): devolve os links de músicas na ordem em que aparecem */
+const NAO_MUSICA = /^(?:musico|cursos|top|estilos|generos|letras|blog|aulas|academy|afinador|metronomo|dicionario|loja|app|apps|contato|enviar|ajuda|termos|privacidade|login|cadastro|assine|pro|videos|novidades|busca|search|campanhas|tv|podcast|letra|explorar|instrumentos|repertorios|playlists|favoritos|perfil|configuracoes)$/i;
+function listLinks(html: string, base: URL) {
+  const out: { titulo: string; url: string }[] = [];
+  const seen = new Set<string>();
+  for (const m of html.matchAll(/<a\b[^>]*href="([^"#?]+)"[^>]*>([\s\S]*?)<\/a>/gi)) {
+    let u: URL;
+    try { u = new URL(decode(m[1]), base); } catch { continue; }
+    if (!HOSTS.test(u.hostname)) continue;
+    const parts = u.pathname.split("/").filter(Boolean);
+    if (parts.length !== 2 || NAO_MUSICA.test(parts[0]) || /\.(html?|php)$/i.test(parts[1])) continue;
+    const key = parts.join("/").toLowerCase();
+    if (seen.has(key)) continue;
+    const titulo = decode(m[2].replace(/<[^>]+>/g, " ")).replace(/\s+/g, " ").trim()
+      .replace(/^\d{1,3}\s+/, "").replace(/\(\s*cifra verificada\s*\)/i, "")
+      .replace(/\s+[\d.]+\s+[A-G][#b]?m?\s+Op[çc][õo]es.*$/i, "").replace(/\s+Op[çc][õo]es\s*$/i, "").replace(/\s+/g, " ").trim();
+    if (!titulo || titulo.length > 140) continue;
+    seen.add(key);
+    out.push({ titulo, url: "https://www.cifraclub.com.br/" + parts.join("/") + "/" });
+    if (out.length >= 150) break;
+  }
+  return out;
+}
+
+Deno.serve(async (req: Request) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: CORS });
   if (req.method !== "POST") return json({ erro: "Use POST." }, 405);
   try {
     const auth = req.headers.get("Authorization") || "";
+    if (!/^Bearer\s+\S+/.test(auth)) return json({ erro: "Entre no Cifra Smart para importar por link." }, 401);
     const sb = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_ANON_KEY")!, {
       global: { headers: { Authorization: auth } },
     });
-    const { data: pode, error: e1 } = await sb.rpc("cs_pode_editar");
-    if (e1 || !pode) return json({ erro: "Só editores aprovados podem importar por link." }, 403);
+    const { data: pode, error: e1 } = await sb.rpc("cs_aprovado");
+    if (e1 || !pode) return json({ erro: "Só pessoas com cadastro aprovado podem importar por link." }, 403);
 
     const { url } = await req.json().catch(() => ({ url: "" }));
     let u: URL;
@@ -95,7 +120,11 @@ Deno.serve(async (req) => {
     const fim = u;
     const html = await r.text();
     const out = parse(html);
-    if (!out || !out.texto.trim()) return json({ erro: "Não encontrei a cifra nesta página. Abra a página da música (não a do artista)." }, 422);
+    if (!out || !out.texto.trim()) {
+      const lista = listLinks(html, fim);
+      if (lista.length) return json({ lista, fonte: fim.toString() });
+      return json({ erro: "Não encontrei cifra nem lista de músicas nesta página." }, 422);
+    }
     return json({ ...out, fonte: fim.toString() });
   } catch (e) {
     return json({ erro: "Falha ao importar: " + (e instanceof Error ? e.message : String(e)) }, 500);

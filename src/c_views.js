@@ -9,6 +9,7 @@ function route(){
   $$('.tabs a').forEach(a=>a.classList.toggle('on',a.dataset.tab===tab));
   window.scrollTo(0,0);
   if(parts[0]==='m'&&parts[1])return viewSong(decodeURIComponent(parts[1]),q);
+  if(parts[0]==='r'&&parts[1]==='importar')return viewImportSet();
   if(parts[0]==='r'&&parts[1])return viewSetlist(parts[1]);
   if(parts[0]==='r')return viewSetlists();
   if(parts[0]==='palco')return viewStage(parts[1],+parts[2]||0);
@@ -184,10 +185,11 @@ const TYPES=['Missa','Grupo de oração','Encontro / acampamento','Retiro','Ensa
 const fmtDate=d=>d?new Date(d+'T12:00:00').toLocaleDateString('pt-BR',{day:'2-digit',month:'2-digit',year:'numeric'}):'';
 function viewSetlists(){
   const list=setlists.filter(s=>!s.del).sort((a,b)=>(b.date||'').localeCompare(a.date||''));
-  view.innerHTML='<div class="page-pad"><div class="rep-head"><h2 class="view">Repertórios</h2><div class="btns"><button class="btn gold" id="nw">Novo repertório</button><label class="btn ghost">Importar arquivo<input type="file" id="imp" accept=".json,application/json" hidden></label></div></div>'+
+  view.innerHTML='<div class="page-pad"><div class="rep-head"><h2 class="view">Repertórios</h2><div class="btns"><button class="btn gold" id="nw">Novo repertório</button><button class="btn" id="ir">Importar de PDF, Word ou link</button><label class="btn ghost">Abrir .json<input type="file" id="imp" accept=".json,application/json" hidden></label></div></div>'+
     (list.length?'<ul class="list">'+list.map(s=>'<li><a href="#/r/'+s.id+'"><span class="t">'+esc(s.name)+'</span><span class="a">'+esc([fmtDate(s.date),s.type,s.items.length+' música'+(s.items.length===1?'':'s')].filter(Boolean).join(', '))+'</span></a></li>').join('')+'</ul>':
     '<p class="empty">Nenhum repertório ainda. Crie um para o próximo encontro, grupo de oração ou missa e escolha as músicas, o tom e o capo de cada uma.</p>')+'</div>';
   $('#nw').onclick=()=>{if(needLogin('criar repertórios'))return;editSetlistMeta(null)};
+  $('#ir').onclick=()=>{if(needLogin('importar repertórios'))return;location.hash='#/r/importar'};
   $('#imp').onclick=e=>{if(needLogin('importar repertórios'))e.preventDefault()};
   $('#imp').onchange=e=>importSetlist(e.target.files[0]);
 }
@@ -195,8 +197,8 @@ function editSetlistMeta(sl,after,onNew,presetType){
   const s=sl||{name:presetType==='Missa'?'Missa '+fmtDate(today()):'',date:today(),type:presetType||'Grupo de oração'};
   openModal('<h3>'+(sl?'Dados do repertório':presetType==='Missa'?'Montar missa':'Novo repertório')+'</h3><div class="field"><label for="sn">Nome do evento</label><input id="sn" value="'+esc(s.name)+'" placeholder="Ex.: Acampamento ASP 2027"></div>'+
     '<div class="grid2"><div class="field"><label for="sd">Data</label><input id="sd" type="date" value="'+esc(s.date||'')+'"></div><div class="field"><label for="sy">Tipo</label><select id="sy">'+TYPES.map(t=>'<option'+(t===s.type?' selected':'')+'>'+t+'</option>').join('')+'</select></div></div>'+
-    '<div class="btns"><button class="btn gold" id="ok">'+(sl?'Salvar':'Criar')+'</button><button class="btn ghost" id="cx">Cancelar</button></div>',
-  ()=>{$('#cx').onclick=closeModal;$('#sn').focus();$('#ok').onclick=()=>{
+    '<div class="btns"><button class="btn gold" id="ok">'+(sl?'Salvar':'Criar')+'</button><button class="btn ghost" id="cx">Cancelar</button></div>'+(sl?'':'<p class="hint" style="margin-top:14px">Já tem a lista pronta? <button class="lnk" id="toimp">Importar de PDF, Word ou link</button></p>'),
+  ()=>{$('#cx').onclick=closeModal;$('#sn').focus();if($('#toimp'))$('#toimp').onclick=()=>{closeModal();location.hash='#/r/importar'};$('#ok').onclick=()=>{
     const name=$('#sn').value.trim();if(!name){$('#sn').focus();return}
     if(sl){Object.assign(sl,{name,date:$('#sd').value,type:$('#sy').value});saveSets(sl);closeModal();after&&after();return}
     const n={id:uid(),name,date:$('#sd').value,type:$('#sy').value,items:[],owner:PERFIL&&PERFIL.id};
