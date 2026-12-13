@@ -301,13 +301,23 @@ function pickCapo(song,st,done){
   for(let c=0;c<=7;c++)h+='<button class="opt'+(c===st.capo?' on':'')+'" data-c="'+c+'"><span>'+(c?'Capo '+c:'Sem capo')+'</span><small>formas de '+esc(keyName(song,st.semi-c))+(sug&&sug.capo===c?', sugerido':'')+'</small></button>';
   openModal(h,m=>$$('.opt',m).forEach(b=>b.onclick=()=>{st.capo=+b.dataset.c;closeModal();done()}));
 }
+/* modo noturno: automático (segue o aparelho), claro ou noturno */
+function getTema(){const t=store.get('tema','auto');return t==='claro'||t==='escuro'?t:'auto'}
+function temaEfetivo(){const t=getTema();return t==='auto'?(matchMedia('(prefers-color-scheme: dark)').matches?'escuro':'claro'):t}
+function setTema(t){store.set('tema',t);applyTema()}
+function applyTema(){
+  const t=getTema(),r=document.documentElement;if(t==='auto')delete r.dataset.tema;else r.dataset.tema=t;
+  const e=temaEfetivo(),c=e==='escuro'?'#06111E':'#F4F8FB';['tc1','tc2'].forEach(id=>{const m=document.getElementById(id);if(m){m.setAttribute('content',c);if(t!=='auto')m.removeAttribute('media')}});
+  const b=document.getElementById('tema');if(b){b.textContent=e==='escuro'?'☀':'☾';b.setAttribute('aria-label',e==='escuro'?'Usar modo claro':'Usar modo noturno');b.title=b.getAttribute('aria-label')}
+}
 function pickDisplay(done){
   const seg=(k,opts)=>'<div class="seg2" data-k="'+k+'">'+opts.map(([v,l])=>'<button data-v="'+v+'" class="'+(String(prefs[k])===String(v)?'on':'')+'">'+l+'</button>').join('')+'</div>';
   openModal('<h3>Exibição</h3><div class="lbl2">Notação dos acordes</div>'+seg('notation',[['br','Brasileira (A7M, G9)'],['int','Internacional (Amaj7, Gadd9)']])+
     '<div class="lbl2">Acidentes</div>'+seg('acc',[['auto','Automático'],['sharp','Sustenidos ♯'],['flat','Bemóis ♭']])+
     '<div class="lbl2">Tamanho mínimo da letra</div>'+seg('zoom',[['0.9','Menor'],['1','Padrão'],['1.15','Maior'],['1.3','Muito maior']])+
-    '<div class="lbl2">Repetições</div>'+seg('expand',[['false','Resumir (Fit-to-Page)'],['true','Mostrar tudo']]),
-    m=>$$('.seg2',m).forEach(g=>$$('button',g).forEach(b=>b.onclick=()=>{const k=g.dataset.k;let v=b.dataset.v;if(k==='zoom')v=+v;if(k==='expand')v=v==='true';prefs[k]=v;savePrefs();$$('button',g).forEach(x=>x.classList.toggle('on',x===b));done()})));
+    '<div class="lbl2">Repetições</div>'+seg('expand',[['false','Resumir (Fit-to-Page)'],['true','Mostrar tudo']])+
+    '<div class="lbl2">Modo noturno</div><div class="seg2" data-k="tema">'+[['auto','Automático'],['claro','Claro'],['escuro','Noturno']].map(([v,l])=>'<button data-v="'+v+'" class="'+(getTema()===v?'on':'')+'">'+l+'</button>').join('')+'</div>',
+    m=>$$('.seg2',m).forEach(g=>$$('button',g).forEach(b=>b.onclick=()=>{const k=g.dataset.k;let v=b.dataset.v;if(k==='tema'){setTema(v);$$('button',g).forEach(x=>x.classList.toggle('on',x===b));return}if(k==='zoom')v=+v;if(k==='expand')v=v==='true';prefs[k]=v;savePrefs();$$('button',g).forEach(x=>x.classList.toggle('on',x===b));done()})));
 }
 
 function chordproToRaw(text){
@@ -1041,6 +1051,9 @@ $('#inst').onclick=doInstall;$('#fechar').onclick=closeApp;
 matchMedia('(display-mode: standalone)').addEventListener&&matchMedia('(display-mode: standalone)').addEventListener('change',paintInstall);
 paintInstall();
 $('#conta').onclick=openAccount;
+$('#tema').onclick=()=>setTema(temaEfetivo()==='escuro'?'claro':'escuro');
+matchMedia('(prefers-color-scheme: dark)').addEventListener&&matchMedia('(prefers-color-scheme: dark)').addEventListener('change',applyTema);
+applyTema();
 be=makeBackend();
 be.onAuth(ev=>{if(ev==='PASSWORD_RECOVERY'){recovering=true;showGate('nova')}if(ev==='USER_UPDATED')recovering=false});
 if('serviceWorker' in navigator&&location.protocol==='https:')navigator.serviceWorker.register('sw.js').catch(()=>{});
