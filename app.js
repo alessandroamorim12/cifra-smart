@@ -708,7 +708,8 @@ function viewTuner(){
     '<div class="meter" aria-hidden="true"><div class="scale"></div><div class="zero"></div><div class="needle" id="nd"></div></div><div class="cents" id="ct"></div>'+
     (FRAMED?'<p class="hint">O microfone não fica disponível nesta janela. Abra o arquivo do app (Cifra Smart.html) no navegador para usar o afinador.</p>':'<div class="row"><button class="btn gold" id="go">Ligar microfone</button></div>')+'</div>';
   const strs=()=>{$('#strs').innerHTML=PRESETS[preset].map(n=>'<span data-m="'+midiOf(n)+'">'+n.replace(/-?\d$/,'')+'</span>').join('')};strs();
-  $('#pr').onchange=e=>{preset=e.target.value;store.set('tunerPreset',preset);strs()};
+  const tunedOk=new Set();let silent=0;
+  $('#pr').onchange=e=>{preset=e.target.value;store.set('tunerPreset',preset);tunedOk.clear();strs()};
   $('#a4').onchange=e=>{a4=+e.target.value;store.set('a4',a4)};
   const stop=()=>{cancelAnimationFrame(raf);if(stream)stream.getTracks().forEach(t=>t.stop());if(ctx)ctx.close();ctx=stream=null;$('#go')&&($('#go').textContent='Ligar microfone')};
   if(FRAMED){cleanup=()=>{};return}
@@ -718,13 +719,14 @@ function viewTuner(){
     ctx=new (window.AudioContext||window.webkitAudioContext)();const src=ctx.createMediaStreamSource(stream);const an=ctx.createAnalyser();an.fftSize=4096;src.connect(an);
     const buf=new Float32Array(an.fftSize);$('#go').textContent='Desligar microfone';let last=0;
     const loop=ts=>{raf=requestAnimationFrame(loop);if(ts-last<70)return;last=ts;an.getFloatTimeDomainData(buf);const f=yin(buf,ctx.sampleRate);
-      if(f<0){return}
+      if(f<0){if(++silent>20){$('.tuner')&&$('.tuner').classList.remove('afinado');$$('#strs span').forEach(x=>x.classList.remove('hit'))}return}silent=0;
       hist.push(f);if(hist.length>5)hist.shift();const fm=hist.slice().sort((a,b)=>a-b)[hist.length>>1];
       const midi=69+12*Math.log2(fm/a4),n=Math.round(midi),cents=Math.round((midi-n)*100);
       $('#nn').innerHTML=esc(SH[mod(n)])+'<sub>'+(Math.floor(n/12)-1)+'</sub>';$('#hz').textContent=fm.toFixed(1)+' Hz';
       $('#ct').textContent=(cents>0?'+':'')+cents+' cents'+(Math.abs(cents)<=4?', afinado':cents<0?', suba':', desça');
       const nd=$('#nd');nd.style.left='calc('+(50+Math.max(-50,Math.min(50,cents)))+'% - 3px)';nd.classList.toggle('ok',Math.abs(cents)<=4);
-      $$('#strs span').forEach(s=>s.classList.toggle('hit',+s.dataset.m===n));
+      const ok=Math.abs(cents)<=4;$('.tuner').classList.toggle('afinado',ok);if(ok)tunedOk.add(n);
+      $$('#strs span').forEach(s=>{const m=+s.dataset.m;s.classList.toggle('hit',m===n);s.classList.toggle('ok',tunedOk.has(m)&&(m!==n||ok))});
     };raf=requestAnimationFrame(loop);
   };
   cleanup=stop;

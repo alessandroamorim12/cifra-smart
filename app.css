@@ -9,7 +9,7 @@
 :root{
   /* paleta tirada do logo: azul-marinho do "Cifra", azul do "Smart", ciano da clave, âmbar dos pontos */
   --papel:#F4F8FB; --superficie:#FFFFFF; --superficie2:#EAF1F6; --tinta:#0A2244; --pedra:#56687C;
-  --acorde:#0A76AC; --marca:#0098C8; --ambar:#9A5800; --ambar-claro:rgba(240,176,64,.2); --linha:#DCE5ED;
+  --acorde:#0A76AC; --verde:#14854A; --verde-claro:rgba(20,133,74,.12); --marca:#0098C8; --ambar:#9A5800; --ambar-claro:rgba(240,176,64,.2); --linha:#DCE5ED;
   --botao:#0A2244; --botao-tx:#FFFFFF;
   --font:"Atkinson Next","Atkinson Hyperlegible Next","Atkinson Hyperlegible",system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif;
   --mono:ui-monospace,"Cascadia Mono",Consolas,"Liberation Mono","Courier New",monospace;
@@ -17,7 +17,7 @@
 }
 @media (prefers-color-scheme:dark){:root{
   --papel:#06111E; --superficie:#0D1B2B; --superficie2:#132539; --tinta:#EAF2F8; --pedra:#8EA2B6;
-  --acorde:#4FD3E6; --marca:#1FB0E0; --ambar:#F2B544; --ambar-claro:rgba(242,181,68,.16); --linha:#1C2E42;
+  --acorde:#4FD3E6; --verde:#3DDC84; --verde-claro:rgba(61,220,132,.16); --marca:#1FB0E0; --ambar:#F2B544; --ambar-claro:rgba(242,181,68,.16); --linha:#1C2E42;
   --botao:#4FD3E6; --botao-tx:#06111E; color-scheme:dark;
 }}
 *{box-sizing:border-box;min-width:0}
@@ -175,11 +175,21 @@ h2.view{font-weight:800;font-size:30px;line-height:1.1;letter-spacing:-.015em;ma
 .meter .scale{position:absolute;left:0;right:0;top:34px;height:2px;background:var(--linha)}
 .meter .zero{position:absolute;left:50%;top:12px;width:2px;height:46px;background:var(--tinta);transform:translateX(-1px)}
 .meter .needle{position:absolute;top:8px;width:6px;height:54px;border-radius:3px;background:var(--ambar);left:50%;transform:translateX(-3px);transition:left .12s linear,background .2s}
-.meter .needle.ok{background:var(--acorde)}
+.meter .needle.ok{background:var(--verde)}
+.tuner .note{transition:color .2s}
+.tuner.afinado .note,.tuner.afinado .note sub{color:var(--verde)}
+.tuner.afinado .meter .zero{background:var(--verde);box-shadow:0 0 0 3px var(--verde-claro)}
+.tuner.afinado .meter .scale{background:var(--verde)}
+.tuner.afinado .cents{color:var(--verde)}
 .cents{font-variant-numeric:tabular-nums;color:var(--pedra);min-height:1.4em;font-weight:700}
 .strings{display:flex;justify-content:center;gap:10px;margin:18px 0;flex-wrap:wrap}
 .strings span{width:48px;height:48px;border-radius:50%;border:1.5px solid var(--linha);display:grid;place-items:center;font-weight:800}
+.strings span{position:relative;transition:background .2s,border-color .2s,color .2s}
 .strings span.hit{border-color:var(--acorde);color:var(--acorde);background:var(--superficie)}
+.strings span.ok{border-color:var(--verde);color:var(--verde);background:var(--verde-claro)}
+.strings span.hit.ok{background:var(--verde);border-color:var(--verde);color:var(--papel);box-shadow:0 0 0 4px var(--verde-claro)}
+.strings span.ok::after{content:"✓";position:absolute;right:-4px;top:-4px;width:18px;height:18px;border-radius:50%;background:var(--verde);color:var(--papel);font-size:11px;line-height:18px;text-align:center}
+@media (prefers-reduced-motion:reduce){.strings span,.tuner .note,.meter .needle{transition:none}}
 .tuner .row{display:flex;justify-content:center;gap:10px;flex-wrap:wrap;margin-top:10px}
 
 /* folhas modais */
