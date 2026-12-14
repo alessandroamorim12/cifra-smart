@@ -115,7 +115,7 @@ async function syncAll(quiet){
     store.set('sets',setlists);
     if(tags&&tags.length){TAGS=tags;store.set('tags',TAGS)}
     const r=(location.hash.slice(2).split('/')[0]||'');
-    if(!quiet&&['','missa','r'].includes(r.split('?')[0])&&$('#modal').hidden)route();
+    if(!quiet&&['','biblioteca','missa','r','offline'].includes(r.split('?')[0])&&$('#modal').hidden)route();
   }catch(e){console.warn('sync',e)}
   syncing=false;
 }

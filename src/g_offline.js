@@ -23,7 +23,7 @@ async function viewOffline(){
   const stored=store.get('songs',[]);
   let est=null;try{est=navigator.storage&&navigator.storage.estimate&&await navigator.storage.estimate()}catch(e){}
   let appFiles=0;try{if('caches' in window)for(const k of await caches.keys())appFiles+=(await (await caches.open(k)).keys()).length}catch(e){}
-  view.innerHTML='<div class="page-pad"><h2 class="view">Off-line</h2>'+
+  view.innerHTML='<div class="page-pad"><button class="backlnk" id="oback" type="button">'+IC.back+'<span>Voltar</span></button><h2 class="view">Off-line</h2>'+
     '<p class="hint" style="margin-top:-6px">O que o Cifra Smart guardou neste aparelho para funcionar sem internet.</p>'+
     (est&&est.usage?'<div class="msg">Espaço usado pelo app: <b>'+kb(est.usage)+'</b>'+(est.quota?' de '+kb(est.quota)+' disponíveis para ele':'')+'.</div>':'')+
     '<h3 class="grp">Repertórios baixados <small>'+sets.length+'</small></h3>'+
@@ -36,6 +36,7 @@ async function viewOffline(){
     '<h3 class="grp">Arquivos do app</h3><p class="hint">'+appFiles+' arquivos (telas, fontes, ícones) para abrir o app sem internet.</p>'+
     '<div class="btns"><button class="btn ghost danger" id="zera">Apagar tudo deste aparelho</button></div>'+
     '<p class="hint">Apaga músicas, repertórios baixados e arquivos guardados. Nada é apagado da nuvem; com internet o app baixa de novo o que precisar.</p></div>';
+  $('#oback').onclick=()=>{history.length>1?history.back():(location.hash='#/r')};
   $$('[data-rm]').forEach(b=>b.onclick=e=>{e.preventDefault();delete offlineSets[b.dataset.rm];store.set('offlineSets',offlineSets);if(isLeve()&&!Object.keys(offlineSets).length){store.set('leve',false);if(navigator.onLine){songsSync=null;syncAll(true)}}persistSongs();toast(isLeve()?'Repertório removido do aparelho':'Repertório removido. Sem repertórios baixados, o acervo completo volta a ficar no aparelho.');viewOffline()});
   $$('#modo button').forEach(b=>b.onclick=()=>{
     const leve=b.dataset.v==='leve';

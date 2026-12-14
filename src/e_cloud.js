@@ -153,13 +153,12 @@ function paintAccount(){const b=$('#conta');if(!b)return;b.classList.toggle('vis
 function openAccount(){
   if(!PERFIL){showGate('entrar');return}
   const p=PERFIL||{};
-  openModal('<h3>'+esc(p.nome||'Minha conta')+'</h3><p class="hint">'+esc(p.email||'')+'<br>'+(p.status==='pendente'?'Aguardando aprovação do coordenador':p.status==='bloqueado'?'Acesso bloqueado':({musico:'Músico',editor:'Editor',admin:'Administrador'}[p.papel]||''))+(navigator.onLine?'':', sem internet agora')+'</p>'+
-    (canEdit()?'<button class="opt" data-go="#/enviar"><span>Enviar músicas</span><small>PDF, Word, texto ou link</small></button><button class="opt" id="nm"><span>Nova música</span><small>digitar ou colar</small></button>':'')+
-    (isAdmin()?'<button class="opt" data-go="#/admin"><span>Administração</span><small>aprovar pessoas, importar acervo</small></button>':'')+
-    '<button class="opt" id="sy"><span>Atualizar agora</span><small>buscar músicas e repertórios novos</small></button>'+
-    '<button class="opt" id="offp"><span>Off-line e espaço</span><small>o que está guardado no aparelho</small></button>'+
-    '<button class="opt" id="ex"><span>Exibição</span><small>notação, acidentes, tamanho</small></button>'+
-    '<button class="opt" id="out"><span>Sair</span></button>',
+  const papel=p.status==='pendente'?'Aguardando aprovação do coordenador':p.status==='bloqueado'?'Acesso bloqueado':({musico:'Músico',editor:'Editor',admin:'Administrador'}[p.papel]||'');
+  const go=(href,ic,t,sub)=>mItem('',ic,t,sub,'',"button").replace('<button class="mi ','<button data-go="'+href+'" class="mi ');
+  openModal(mHead(p.nome||'Minha conta',[p.email,papel,navigator.onLine?'':'sem internet agora'].filter(Boolean).join(' | '))+
+    (canEdit()?mGroup([go('#/enviar','up','Enviar músicas','PDF, Word, texto ou link'),mItem('nm','edit','Nova música','digitar ou colar a cifra'),go('#/r/importar','list','Importar repertório','de PDF, Word ou link')],'Acervo'):'')+
+    mGroup([mItem('sy','sync','Atualizar agora','buscar músicas e repertórios novos'),mItem('offp','cloud','Off-line e espaço','o que está guardado no aparelho'),mItem('ex','text','Exibição','notação, acidentes, tamanho'),isAdmin()?go('#/admin','users','Administração','aprovar pessoas, importar acervo'):''],'Aplicativo')+
+    mGroup([mItem('out','out','Sair','continua podendo consultar as músicas','danger')]),
   m=>{$$('[data-go]',m).forEach(b=>b.onclick=()=>{closeModal();location.hash=b.dataset.go});
     if($('#nm'))$('#nm').onclick=()=>{closeModal();openEditor(null)};
     $('#sy').onclick=async()=>{closeModal();toast('Atualizando…');await syncAll();toast('Atualizado')};
@@ -260,4 +259,3 @@ if('serviceWorker' in navigator&&location.protocol==='https:'){
     document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')reg.update().catch(()=>{})});
   }).catch(()=>{});
 }
-start();
