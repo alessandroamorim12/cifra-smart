@@ -161,6 +161,27 @@ function fitSheet(sheet,box,o){
   const pw=sheet.clientWidth+GAP;
   return{mode:'pages',cols:o.maxCols,font:o.minFont,pages:Math.max(1,Math.round((sheet.scrollWidth+GAP)/pw))};
 }
+/* zoom manual: tamanho fixo de letra; usa quantas colunas couberem sem quebrar as linhas */
+let zoomStep=store.get('zoomStep',0);
+const zoomFactor=z=>Math.pow(1.12,z);
+function setZoom(z){zoomStep=Math.max(-6,Math.min(8,z));store.set('zoomStep',zoomStep)}
+const zoomLabel=()=>zoomStep===0?'Auto':Math.round(zoomFactor(zoomStep)*100)+'%';
+function fixedSheet(sheet,box,f,o){
+  sheet.classList.remove('scroll');sheet.style.width=box.w+'px';sheet.style.height=box.h+'px';sheet.style.fontSize=f+'px';
+  const em=lineEm(sheet);
+  const n=Math.max(1,Math.min(o.maxCols,Math.floor((box.w+GAP)/(em*f+GAP))));
+  sheet.style.columnCount=n;
+  if(sheet.scrollWidth<=sheet.clientWidth+2){markGaps(sheet);return{mode:'fit',cols:n,font:f,pages:1}}
+  if(o.allowScroll){sheet.classList.add('scroll');markGaps(sheet);return{mode:'scroll',cols:1,font:f,pages:1}}
+  markGaps(sheet);const pw=sheet.clientWidth+GAP;
+  return{mode:'pages',cols:n,font:f,pages:Math.max(1,Math.round((sheet.scrollWidth+GAP)/pw))};
+}
+/* ajuste automático e, se houver zoom, tamanho fixo a partir do tamanho ajustado */
+function layoutSheet(sheet,box,o){
+  const r=fitSheet(sheet,box,o);if(!zoomStep)return r;
+  const f=Math.max(9,Math.min(72,r.font*zoomFactor(zoomStep)));
+  return fixedSheet(sheet,box,f,o);
+}
 function screenOpts(w,h){
   const phone=Math.min(w,h)<520;
   const maxCols=w<560?1:w<980?2:3;

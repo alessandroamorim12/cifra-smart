@@ -97,7 +97,7 @@ let be=null;
 let syncing=false;
 function setOffline(){const off=!navigator.onLine;const el=$('#offline');if(el)el.hidden=!off;}
 window.addEventListener('online',()=>{setOffline();syncAll()});window.addEventListener('offline',setOffline);
-function mergeSongs(list){const m=new Map(cacheSongs.map(s=>[s.id,s]));let max=songsSync;for(const s of list){m.set(s.id,s);if(!max||s.upd>max)max=s.upd}cacheSongs=[...m.values()];songsSync=max;store.set('songs',cacheSongs);store.set('songsSync',songsSync);refreshSongs();}
+function mergeSongs(list){const m=new Map(cacheSongs.map(s=>[s.id,s]));let max=songsSync;for(const s of list){m.set(s.id,s);if(!max||s.upd>max)max=s.upd}cacheSongs=[...m.values()];songsSync=max;persistSongs();refreshSongs();}
 async function pushSet(sl){try{await be.saveSet(sl);pendingSets=pendingSets.filter(id=>id!==sl.id)}catch(e){if(!pendingSets.includes(sl.id))pendingSets.push(sl.id)}store.set('pendingSets',pendingSets);}
 function saveSets(sl){store.set('sets',setlists);if(sl){sl.upd=new Date().toISOString();store.set('sets',setlists);pushSet(sl)}}
 async function syncAll(quiet){

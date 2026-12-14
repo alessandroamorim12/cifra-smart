@@ -16,6 +16,7 @@ function route(){
   if(parts[0]==='afinador')return viewTuner();
   if(parts[0]==='missa')return viewMissa();
   if(parts[0]==='enviar')return canEdit()?viewUpload():viewLibrary();
+  if(parts[0]==='offline')return viewOffline();
   if(parts[0]==='admin')return isAdmin()?viewAdmin():viewLibrary();
   return viewLibrary();
 }
@@ -83,19 +84,14 @@ function viewLibrary(){
 /* ====================== missa ====================== */
 function viewMissa(){
   const missaTags=TAGS.filter(t=>t.grupo==='missa').sort((a,b)=>a.ordem-b.ordem).map(t=>t.nome);
-  const outros=TAGS.filter(t=>t.grupo==='outro').sort((a,b)=>a.ordem-b.ordem).map(t=>t.nome);
-  const tempos=TAGS.filter(t=>t.grupo==='tempo').sort((a,b)=>a.ordem-b.ordem).map(t=>t.nome);
   const by=t=>SONGS.filter(s=>(s.tags||[]).includes(t));
-  const parts=missaTags.concat(outros,tempos).map(t=>({t,list:by(t)})).filter(p=>p.list.length);
-  const missas=setlists.filter(s=>!s.del&&s.type==='Missa').sort((a,b)=>(b.date||'').localeCompare(a.date||''));
+  const parts=missaTags.map(t=>({t,list:by(t)})).filter(p=>p.list.length);
   const sid=t=>'p-'+norm(t).replace(/[^a-z0-9]+/g,'-');
-  view.innerHTML='<div class="page-pad"><div class="rep-head"><h2 class="view">Missa</h2><div class="btns"><button class="btn gold" id="nova">Montar missa</button></div></div>'+
-    (missas.length?'<h3 class="grp" style="margin-top:4px">Missas montadas</h3><ul class="list">'+missas.map(s=>'<li><a href="#/r/'+s.id+'"><span class="t">'+esc(s.name)+'</span><span class="a">'+esc([fmtDate(s.date),s.items.length+' músicas'].filter(Boolean).join(', '))+'</span></a></li>').join('')+'</ul>':'')+
+  view.innerHTML='<div class="page-pad"><h2 class="view">Missa</h2><p class="hint" style="margin-top:-6px">Músicas por parte da celebração. Para montar a missa de um dia, use Repertórios.</p>'+
     '<nav class="partnav" aria-label="Partes da missa">'+parts.map(p=>'<a href="#" data-go="'+sid(p.t)+'">'+esc(p.t)+'</a>').join('')+'</nav>'+
     parts.map(p=>'<section class="part"><h3 id="'+sid(p.t)+'">'+esc(p.t)+'<small>'+p.list.length+'</small></h3><ul class="list">'+p.list.map(s=>songRow(s,p.t)).join('')+'</ul></section>').join('')+
-    (parts.length?'':'<p class="empty">Nenhuma música com rótulo de missa ainda.</p>')+'</div>';
+    (parts.length?'':'<p class="empty">Nenhuma música com rótulo de missa ainda. Ao enviar ou editar uma música, marque a parte da missa (Entrada, Ofertório…).</p>')+'</div>';
   $$('.partnav a').forEach(a=>a.onclick=e=>{e.preventDefault();const el=document.getElementById(a.dataset.go);el&&el.scrollIntoView({behavior:'smooth',block:'start'})});
-  $('#nova').onclick=()=>{if(needLogin('montar missas'))return;editSetlistMeta(null,null,null,'Missa')};
 }
 
 document.addEventListener('wheel',e=>{const el=e.target.closest&&e.target.closest('.chips,.partnav,.ctls');if(!el||el.scrollWidth<=el.clientWidth+2||Math.abs(e.deltaX)>Math.abs(e.deltaY))return;el.scrollLeft+=e.deltaY;e.preventDefault()},{passive:false});
@@ -111,8 +107,8 @@ function viewSong(id,q){
   view.innerHTML='<section class="song"><div class="songbar">'+
     '<button class="back" aria-label="Voltar">‹</button><div class="st"><h1>'+esc(song.t)+'</h1><div class="by">'+esc(song.a)+(item?', no repertório '+esc(sl.name):'')+'</div></div>'+
     '<div class="ctls"><div class="ctl"><button class="step" data-d="-1" aria-label="Baixar meio tom">−</button><button class="keybox" id="kb"></button><button class="step" data-d="1" aria-label="Subir meio tom">+</button></div>'+
-    '<button class="tool" id="capo"></button><button class="tool" id="aa" aria-label="Exibição">Aa</button><button class="tool" id="addr"><span class="fl">Repertório</span><span class="sh">＋ Rep.</span></button>'+(canEdit()?'<button class="tool" id="edit" aria-label="Editar"><span class="fl">Editar</span><span class="sh">✎</span></button>':'')+'</div></div>'+
-    (item?'<div class="setnav"><button id="snp" aria-label="Música anterior do repertório"'+(idx>0?'':' disabled')+'>‹ Anterior</button><span>'+(idx+1)+' de '+sl.items.length+'</span><button id="snn" aria-label="Próxima música do repertório"'+(idx<sl.items.length-1?'':' disabled')+'>Próxima ›</button></div>':'')+'<div id="nt"></div><div class="sheetwrap" id="wrap"><div class="sheet" id="sheet"></div><div class="pager hidden" id="pager"><button data-p="-1" aria-label="Página anterior">‹</button><span id="pg"></span><button data-p="1" aria-label="Próxima página">›</button></div></div></section>';
+    '<button class="tool" id="capo"></button><button class="tool" id="aa" aria-label="Exibição">Aa</button><button class="tool" id="addr"><span class="fl">Repertório</span><span class="sh">＋ Rep.</span></button>'+(canEdit()?'<button class="tool" id="edit" aria-label="Editar"><span class="fl">Editar</span><span class="sh">✎</span></button>':'')+'<button class="tool more" id="smore" aria-label="Mais opções da música" aria-haspopup="dialog">⋯</button></div></div>'+
+    (item?'<div class="setnav"><button id="snp" aria-label="Música anterior do repertório"'+(idx>0?'':' disabled')+'>‹ Anterior</button><span>'+(idx+1)+' de '+sl.items.length+'</span><button id="snn" aria-label="Próxima música do repertório"'+(idx<sl.items.length-1?'':' disabled')+'>Próxima ›</button></div>':'')+'<div id="nt"></div><div class="sheetwrap" id="wrap"><div class="sheet" id="sheet"></div></div><div class="fab"><div class="pager hidden" id="pager"><button data-p="-1" aria-label="Página anterior">‹</button><span id="pg"></span><button data-p="1" aria-label="Próxima página">›</button></div><div class="zoom" role="group" aria-label="Tamanho da cifra"><button data-z="-1" aria-label="Diminuir a cifra">−</button><button class="zl" id="zl" title="Toque para ajustar à tela" aria-label="Ajustar à tela"></button><button data-z="1" aria-label="Aumentar a cifra">+</button></div></div></section>';
   const sheet=$('#sheet'),wrap=$('#wrap');
   const render=()=>{
     const orig=song.k||'?',cur=keyName(song,st.semi);
@@ -122,15 +118,16 @@ function viewSong(id,q){
     if(st.capo>0)notes.push('Capo na '+st.capo+'ª casa: formas de '+esc(keyName(song,st.semi-st.capo))+', soando em '+esc(cur)+'.');
     if(song.note)notes.push(esc(song.note));
     if(item&&item.note)notes.push('Nota: '+esc(item.note));
-    if(song.tags&&song.tags.length)notes.push('Rótulos: '+esc(sortTags(song.tags).join(', '))+'.');
+
     if(canEdit()&&song.review&&song.review.length)notes.push('<b>Conferir:</b> '+esc(song.review.join('; '))+'.');
-    $('#nt').innerHTML=notes.length?'<div class="note">'+notes.join(' ')+'</div>':'';
+    const tg=song.tags&&song.tags.length?'<div class="tagrow" aria-label="Rótulos">'+sortTags(song.tags).map(t=>'<span class="tagchip">'+esc(t)+'</span>').join('')+'</div>':'';
+    $('#nt').innerHTML=(notes.length?'<div class="note">'+notes.join(' ')+'</div>':'')+tg;
     sheet.innerHTML=songHTML(song,st.semi,st.capo);layout();
   };
   const layout=()=>{
     const cs=getComputedStyle(wrap);const w=wrap.clientWidth-parseFloat(cs.paddingLeft)-parseFloat(cs.paddingRight);const h=wrap.clientHeight-parseFloat(cs.paddingTop)-parseFloat(cs.paddingBottom);
-    res=fitSheet(sheet,{w,h},screenOpts(window.innerWidth,window.innerHeight));
-    wrap.classList.toggle('scrolling',res.mode==='scroll');page=Math.min(page,res.pages-1);showPage();
+    res=layoutSheet(sheet,{w,h},screenOpts(window.innerWidth,window.innerHeight));
+    wrap.classList.toggle('scrolling',res.mode==='scroll');page=Math.min(page,res.pages-1);showPage();$('#zl').textContent=zoomLabel();$('#zl').classList.toggle('on',!!zoomStep);
   };
   const showPage=()=>{sheet.scrollLeft=page*(sheet.clientWidth+GAP);$('#pager').classList.toggle('hidden',res.pages<2);$('#pg').textContent=(page+1)+'/'+res.pages};
   const goSong=d=>{if(!item)return false;const j=idx+d;if(j<0||j>=sl.items.length)return false;const it=sl.items[j];location.replace('#/m/'+encodeURIComponent(it.sid)+'?r='+sl.id+'&i='+j);return true};
@@ -145,7 +142,13 @@ function viewSong(id,q){
   $('#aa').onclick=()=>pickDisplay(render);
   $('#addr').onclick=()=>{if(needLogin('adicionar músicas aos repertórios'))return;addToSetlist(song,st)};
   if($('#edit'))$('#edit').onclick=()=>openEditor(song);
+  $('#smore').onclick=()=>openModal('<h3>'+esc(song.t)+'</h3>'+
+    '<button class="opt" id="m-add"><span>Adicionar a um repertório</span><small>com o tom e o capo atuais</small></button>'+
+    (canEdit()?'<button class="opt" id="m-ed"><span>Editar música</span><small>cifra, título e rótulos</small></button>':''),
+    m=>{$('#m-add',m).onclick=()=>{closeModal();if(needLogin('adicionar músicas aos repertórios'))return;addToSetlist(song,st)};if($('#m-ed',m))$('#m-ed',m).onclick=()=>{closeModal();openEditor(song)}});
   $$('#pager button').forEach(b=>b.onclick=()=>turn(+b.dataset.p));
+  $$('.zoom [data-z]').forEach(b=>b.onclick=()=>{setZoom(zoomStep+(+b.dataset.z));page=0;layout()});
+  $('#zl').onclick=()=>{setZoom(0);page=0;layout()};
   const key=e=>{if($('#modal').hidden===false||/input|textarea|select/i.test(e.target.tagName))return;if(['ArrowRight','PageDown',' ','ArrowDown'].includes(e.key)){e.preventDefault();turn(1)}else if(['ArrowLeft','PageUp','ArrowUp'].includes(e.key)){e.preventDefault();turn(-1)}};
   let t;const rs=()=>{clearTimeout(t);t=setTimeout(layout,120)};
   document.addEventListener('keydown',key);window.addEventListener('resize',rs);
@@ -183,15 +186,30 @@ function openEditor(song){
 /* ====================== repertórios ====================== */
 const TYPES=['Missa','Grupo de oração','Encontro / acampamento','Retiro','Ensaio','Outro'];
 const fmtDate=d=>d?new Date(d+'T12:00:00').toLocaleDateString('pt-BR',{day:'2-digit',month:'2-digit',year:'numeric'}):'';
+let setsState={q:'',f:'todos'};
 function viewSetlists(){
-  const list=setlists.filter(s=>!s.del).sort((a,b)=>(b.date||'').localeCompare(a.date||''));
-  view.innerHTML='<div class="page-pad"><div class="rep-head"><h2 class="view">Repertórios</h2><div class="btns"><button class="btn gold" id="nw">Novo repertório</button><button class="btn" id="ir">Importar de PDF, Word ou link</button><label class="btn ghost">Abrir .json<input type="file" id="imp" accept=".json,application/json" hidden></label></div></div>'+
-    (list.length?'<ul class="list">'+list.map(s=>'<li><a href="#/r/'+s.id+'"><span class="t">'+esc(s.name)+'</span><span class="a">'+esc([fmtDate(s.date),s.type,s.items.length+' música'+(s.items.length===1?'':'s')].filter(Boolean).join(', '))+'</span></a></li>').join('')+'</ul>':
-    '<p class="empty">Nenhum repertório ainda. Crie um para o próximo encontro, grupo de oração ou missa e escolha as músicas, o tom e o capo de cada uma.</p>')+'</div>';
+  const all=setlists.filter(s=>!s.del).sort((a,b)=>(b.date||'').localeCompare(a.date||'')||(a.name||'').localeCompare(b.name||''));
+  const nM=all.filter(s=>s.type==='Missa').length,nO=all.length-nM,nOff=all.filter(s=>offlineSets[s.id]).length;
+  view.innerHTML='<div class="page-pad"><div class="rep-head"><h2 class="view">Repertórios</h2><div class="btns"><button class="btn gold" id="nm">Montar missa</button><button class="btn" id="nw">Novo repertório</button><button class="btn ghost" id="more" aria-haspopup="dialog">Importar…</button></div></div>'+
+    '<div class="search"><input id="rq" type="search" placeholder="Buscar por nome, data, tipo ou música" value="'+esc(setsState.q)+'" aria-label="Buscar repertório"></div>'+
+    '<div class="chips" role="tablist">'+[['todos','Todos',all.length],['missa','Missas',nM],['outros','Outros',nO],['off','Baixados',nOff]].map(([k,l,n])=>'<button class="chip'+(setsState.f===k?' on':'')+'" data-f="'+k+'" role="tab" aria-selected="'+(setsState.f===k)+'">'+l+' <small>'+n+'</small></button>').join('')+'</div>'+
+    '<div id="rl"></div><p class="hint" style="margin-top:18px"><a href="#/offline" class="lnk">Ver o que está guardado no aparelho e liberar espaço</a></p></div>';
+  const draw=()=>{
+    const ws=norm(setsState.q).split(/\s+/).filter(Boolean);
+    const list=all.filter(s=>(setsState.f==='todos'||(setsState.f==='missa'&&s.type==='Missa')||(setsState.f==='outros'&&s.type!=='Missa')||(setsState.f==='off'&&offlineSets[s.id]))&&
+      (!ws.length||(()=>{const hay=norm([s.name,s.type,fmtDate(s.date),s.date,...s.items.map(it=>{const x=byId.get(it.sid);return x?x.t:''})].join(' '));return ws.every(w=>hay.includes(w))})()));
+    $('#rl').innerHTML=list.length?'<ul class="list">'+list.map(s=>'<li><a href="#/r/'+s.id+'"><span class="t">'+esc(s.name)+(offlineSets[s.id]?'<span class="flag off">off-line</span>':'')+'</span><span class="a">'+esc([fmtDate(s.date),s.type,s.items.length+' música'+(s.items.length===1?'':'s')].filter(Boolean).join(', '))+'</span></a></li>').join('')+'</ul>':
+      '<p class="empty">'+(all.length?'Nenhum repertório encontrado para esta busca.':'Nenhum repertório ainda. Monte a missa do domingo ou crie um repertório para o próximo encontro e escolha o tom e o capo de cada música.')+'</p>';
+  };
+  draw();
+  $('#rq').oninput=e=>{setsState.q=e.target.value;draw()};
+  $$('.chips .chip').forEach(b=>b.onclick=()=>{setsState.f=b.dataset.f;$$('.chips .chip').forEach(x=>{x.classList.toggle('on',x===b);x.setAttribute('aria-selected',x===b)});draw()});
+  $('#nm').onclick=()=>{if(needLogin('montar missas'))return;editSetlistMeta(null,null,null,'Missa')};
   $('#nw').onclick=()=>{if(needLogin('criar repertórios'))return;editSetlistMeta(null)};
-  $('#ir').onclick=()=>{if(needLogin('importar repertórios'))return;location.hash='#/r/importar'};
-  $('#imp').onclick=e=>{if(needLogin('importar repertórios'))e.preventDefault()};
-  $('#imp').onchange=e=>importSetlist(e.target.files[0]);
+  $('#more').onclick=()=>{if(needLogin('importar repertórios'))return;openModal('<h3>Importar repertório</h3>'+
+    '<button class="opt" id="ir"><span>De PDF, Word ou link</span><small>reconhece as músicas do app</small></button>'+
+    '<label class="opt" style="cursor:pointer"><span>Abrir arquivo .json</span><small>exportado de outro aparelho</small><input type="file" id="imp" accept=".json,application/json" hidden></label>',
+    m=>{$('#ir',m).onclick=()=>{closeModal();location.hash='#/r/importar'};$('#imp',m).onchange=e=>{closeModal();importSetlist(e.target.files[0])}})};
 }
 function editSetlistMeta(sl,after,onNew,presetType){
   const s=sl||{name:presetType==='Missa'?'Missa '+fmtDate(today()):'',date:today(),type:presetType||'Grupo de oração'};
@@ -224,6 +242,7 @@ function viewSetlist(id){
     if($('#add'))$('#add').onclick=()=>pickSongs(sl,draw);
     $('#play').onclick=()=>location.hash='#/palco/'+sl.id+'/0';
     $('#pdf').onclick=()=>printSetlist(sl);
+    $('#wd').onclick=()=>exportWord(sl);
     $('#mais').onclick=()=>openModal('<h3>'+esc(sl.name)+'</h3>'+
       '<button class="opt" id="off"><span>'+(offlineSets[sl.id]?'Atualizar cópia off-line':'Baixar para usar off-line')+'</span><small>funciona sem internet neste aparelho</small></button>'+
       '<button class="opt" id="cp"><span>Copiar repertório</span><small>cria “'+esc(copyName(sl.name))+'”</small></button>'+
@@ -276,7 +295,7 @@ async function downloadOffline(sl,done){
     if('caches' in window){const c=await caches.open('cs-offline');await Promise.all(files.map(f=>fetch(f,{cache:'reload'}).then(r=>r.ok&&c.put(f,r)).catch(()=>{})))}
     try{navigator.storage&&navigator.storage.persist&&await navigator.storage.persist()}catch(e){}
     const miss=sl.items.filter(it=>!byId.get(it.sid)).length;
-    offlineSets[sl.id]=new Date().toISOString();store.set('offlineSets',offlineSets);
+    offlineSets[sl.id]=new Date().toISOString();store.set('offlineSets',offlineSets);persistSongs();
     toast(miss?'Baixado, mas '+miss+' música(s) não estão no acervo.':'Pronto: “'+sl.name+'” funciona sem internet neste aparelho.');
     done&&done();
   }catch(e){toast('Não foi possível baixar: '+errMsg(e))}

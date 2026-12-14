@@ -157,6 +157,7 @@ function openAccount(){
     (canEdit()?'<button class="opt" data-go="#/enviar"><span>Enviar músicas</span><small>PDF, Word, texto ou link</small></button><button class="opt" id="nm"><span>Nova música</span><small>digitar ou colar</small></button>':'')+
     (isAdmin()?'<button class="opt" data-go="#/admin"><span>Administração</span><small>aprovar pessoas, importar acervo</small></button>':'')+
     '<button class="opt" id="sy"><span>Atualizar agora</span><small>buscar músicas e repertórios novos</small></button>'+
+    '<button class="opt" id="offp"><span>Off-line e espaço</span><small>o que está guardado no aparelho</small></button>'+
     '<button class="opt" id="ex"><span>Exibição</span><small>notação, acidentes, tamanho</small></button>'+
     '<button class="opt" id="out"><span>Sair</span></button>',
   m=>{$$('[data-go]',m).forEach(b=>b.onclick=()=>{closeModal();location.hash=b.dataset.go});
@@ -164,6 +165,7 @@ function openAccount(){
     $('#sy').onclick=async()=>{closeModal();toast('Atualizando…');await syncAll();toast('Atualizado')};
     $('#ex').onclick=()=>{closeModal();pickDisplay(()=>{})};
     $('#out').onclick=()=>{closeModal();logout()};
+    $('#offp').onclick=()=>{closeModal();location.hash='#/offline'};
   });
 }
 
