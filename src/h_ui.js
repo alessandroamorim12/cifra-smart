@@ -23,6 +23,9 @@ const IC=(()=>{
     word:'<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/><path d="m8 12 1.3 5 1.7-4 1.7 4 1.3-5"/>',
     close:'<path d="M6 6l12 12M18 6 6 18"/>',
     back:'<path d="m15 18-6-6 6-6"/>',
+    lock:'<rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>',
+    globe:'<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/>',
+    check:'<path d="m5 12 5 5 9-10"/>',
     search:'<circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/>',
   };
   const o={};for(const k in p)o[k]='<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">'+p[k]+'</svg>';
@@ -82,7 +85,9 @@ let FONTS64=null;
 async function pdfFonts(){
   if(FONTS64)return FONTS64;
   const b64=async u=>{const buf=new Uint8Array(await (await fetch(u)).arrayBuffer());let s='';for(let i=0;i<buf.length;i+=0x8000)s+=String.fromCharCode.apply(null,buf.subarray(i,i+0x8000));return btoa(s)};
-  FONTS64={r:await b64('vendor/atkinson-400.ttf'),b:await b64('vendor/atkinson-700.ttf')};return FONTS64;
+  FONTS64={r:await b64('vendor/atkinson-400.ttf'),b:await b64('vendor/atkinson-700.ttf')};
+  try{FONTS64.ic=await b64('assets/marca/icone-pdf.png');FONTS64.wm=await b64('assets/marca/wordmark-pdf.png')}catch(e){}
+  return FONTS64;
 }
 async function newPdf(){
   await loadScript('vendor/jspdf.min.js','jspdf','o gerador de PDF');
@@ -123,10 +128,15 @@ function pdfDraw(doc,L,page){
     }
   }
 }
+/* marca em todas as páginas: logo no alto à direita e rodapé com nome e página */
 function pdfFooter(doc,left){
-  const n=doc.getNumberOfPages();
-  for(let i=1;i<=n;i++){doc.setPage(i);doc.setFont('Atk','normal');doc.setFontSize(8);doc.setTextColor(120,130,145);
-    doc.text('Cifra Smart'+(left?'  |  '+left:''),PM,PH-20);doc.text(i+' / '+n,PW-PM,PH-20,{align:'right'})}
+  const n=doc.getNumberOfPages(),F=FONTS64||{};
+  for(let i=1;i<=n;i++){doc.setPage(i);
+    if(F.ic&&F.wm){const ih=15,ww=ih*444/72*.92;
+      doc.addImage(F.wm,'PNG',PW-PM-ww,11,ww,ww*72/444,'csw','FAST');doc.addImage(F.ic,'PNG',PW-PM-ww-ih-5,10,ih+2,ih+2,'csi','FAST')}
+    doc.setFont('Atk','normal');doc.setFontSize(8);doc.setTextColor(120,130,145);
+    if(F.ic)doc.addImage(F.ic,'PNG',PM,PH-29,11,11,'csi','FAST');
+    doc.text('Cifra Smart'+(left?'  |  '+left:''),PM+(F.ic?15:0),PH-20);doc.text(i+' / '+n,PW-PM,PH-20,{align:'right'})}
 }
 const pdfName=s=>(String(s||'cifra').normalize('NFC').replace(/[^\p{L}\p{N} ._-]+/gu,' ').replace(/\s+/g,' ').trim()||'cifra')+'.pdf';
 function subOf(song,semi,capo,extra){return [song.a,'Tom '+keyName(song,semi),capo?'capo na '+capo+'ª casa':'',extra].filter(Boolean).join('  |  ')}

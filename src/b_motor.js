@@ -176,11 +176,28 @@ function fixedSheet(sheet,box,f,o){
   markGaps(sheet);const pw=sheet.clientWidth+GAP;
   return{mode:'pages',cols:n,font:f,pages:Math.max(1,Math.round((sheet.scrollWidth+GAP)/pw))};
 }
+/* segurança: se alguma linha ficou fora da área visível (ex.: tela girou no meio do cálculo),
+   no celular passa para uma coluna com rolagem */
+function guardFit(sheet,box,res,o){
+  if(res.mode==='scroll'||!o.allowScroll)return res;
+  const sr=sheet.getBoundingClientRect();let bad=sheet.scrollWidth>sheet.clientWidth+2;
+  if(!bad&&res.pages<=1)for(const ln of sheet.querySelectorAll('.ln,.ref,.sec')){const r=ln.getBoundingClientRect();if(r.width&&(r.right>sr.left+box.w+2||r.left<sr.left-2||r.bottom>sr.top+box.h+2)){bad=true;break}}
+  if(!bad)return res;
+  sheet.classList.add('scroll');const f=res.font||o.scrollFont;sheet.style.fontSize=Math.max(12,Math.min(f,o.scrollFont))+'px';markGaps(sheet);
+  return{mode:'scroll',cols:1,font:f,pages:1};
+}
+/* redesenha quando a área de leitura muda de tamanho (girar o celular, barra do navegador, teclado) */
+function watchSize(el,fn){
+  if(!('ResizeObserver' in window))return()=>{};
+  let w=el.offsetWidth,h=el.offsetHeight,t;
+  const ro=new ResizeObserver(()=>{const nw=el.offsetWidth,nh=el.offsetHeight;if(Math.abs(nw-w)<2&&Math.abs(nh-h)<2)return;w=nw;h=nh;clearTimeout(t);t=setTimeout(fn,90)});
+  ro.observe(el,{box:'border-box'});return()=>ro.disconnect();
+}
 /* ajuste automático e, se houver zoom, tamanho fixo a partir do tamanho ajustado */
 function layoutSheet(sheet,box,o){
-  const r=fitSheet(sheet,box,o);if(!zoomStep)return r;
+  const r=fitSheet(sheet,box,o);if(!zoomStep)return guardFit(sheet,box,r,o);
   const f=Math.max(9,Math.min(72,r.font*zoomFactor(zoomStep)));
-  return fixedSheet(sheet,box,f,o);
+  return guardFit(sheet,box,fixedSheet(sheet,box,f,o),o);
 }
 function screenOpts(w,h){
   const phone=Math.min(w,h)<520;

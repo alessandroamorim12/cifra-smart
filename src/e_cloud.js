@@ -95,11 +95,11 @@ function viewUpload(){
     const steps=files.length+(news.length?1:0)+(refs.size?1:0)+audios.filter(x=>x.sid).length;let done=0;const tick=()=>{done++;bar.style.width=Math.round(done/Math.max(1,steps)*100)+'%'};
     try{
       for(const f of files){try{await be.uploadOriginal(f)}catch(e){}tick()}
-      if(news.length){await be.saveSongs(news);tick()}
-      if(refs.size){await be.saveSongs([...refs.values()]);tick()}
+      let sugN=0;
+      if(news.length){await saveSongEdits(news);tick()}
+      if(refs.size){sugN=(await saveSongEdits([...refs.values()])).sugg.length;tick()}
       for(const a of audios.filter(x=>x.sid)){await be.uploadAudio(a.sid,a.file);tick()}
-      const now=new Date().toISOString();mergeSongs(news.concat([...refs.values()]).map(s=>{const o=Object.assign({},s,{upd:now});delete o.isNew;return o}));
-      toast('Acervo atualizado: '+news.length+' nova'+(news.length===1?'':'s')+', '+refs.size+' com rótulos novos');
+      toast((isAdmin()?'Acervo atualizado: ':'Enviado para avaliação: ')+news.length+' nova'+(news.length===1?'':'s')+(refs.size-sugN?', '+(refs.size-sugN)+' com rótulos novos':'')+(sugN?', '+sugN+' sugestão(ões) de rótulo':''));
       items=[];audios=[];location.hash=news.length===1?'#/m/'+news[0].id:'#/';
     }catch(e){go.disabled=false;toast(errMsg(e))}
   }
@@ -107,26 +107,42 @@ function viewUpload(){
 
 /* ====================== administração ====================== */
 async function viewAdmin(){
-  view.innerHTML='<div class="page-pad"><h2 class="view">Administração</h2><div class="adm-top"><a class="btn gold" href="#/enviar">Enviar músicas</a><button class="btn" id="anm">Nova música</button><a class="btn" href="#/r/importar">Importar repertório</a></div><h3 class="grp">Pessoas</h3><div id="us" class="users"><p class="hint">Carregando…</p></div>'+
-    '<h3 class="grp">Acervo</h3><p class="hint">'+SONGS.length+' músicas na nuvem. Para carregar o acervo inicial (caderno ASP e músicas da missa), escolha o arquivo <b>acervo-inicial.json</b> da pasta do projeto. Músicas que já existem não são sobrescritas.</p>'+
+  view.innerHTML='<div class="page-pad"><h2 class="view">Administração</h2><div class="adm-top"><a class="btn gold" href="#/enviar">Enviar músicas</a><button class="btn" id="anm">Nova música</button><a class="btn" href="#/r/importar">Importar repertório</a></div>'+
+    '<h3 class="grp">Músicas em avaliação</h3><div id="aq" class="users"><p class="hint">Carregando…</p></div>'+
+    '<h3 class="grp">Sugestões de correção</h3><div id="as" class="users"><p class="hint">Carregando…</p></div>'+
+    '<h3 class="grp">Pessoas</h3><p class="hint">Quem cria conta já entra como <b>colaborador</b>: envia e edita músicas (que passam pela avaliação) e monta e compartilha repertórios. <b>Administradores</b> validam músicas, aplicam sugestões e nomeiam outros administradores.</p><div id="us" class="users"><p class="hint">Carregando…</p></div>'+
+    '<h3 class="grp">Acervo</h3><p class="hint">'+SONGS.filter(s=>!pendingSong(s)).length+' músicas validadas na nuvem. Para carregar o acervo inicial, escolha o arquivo <b>acervo-inicial.json</b> da pasta do projeto. Músicas que já existem não são sobrescritas.</p>'+
     '<div class="btns"><label class="btn gold">Importar acervo (.json)<input type="file" id="ia" accept=".json,application/json" hidden></label><button class="btn ghost" id="ea">Exportar cópia de segurança</button></div><div id="ip"></div></div>';
   $('#ia').onchange=e=>importAcervo(e.target.files[0]);
   $('#anm').onclick=()=>openEditor(null);
-  $('#ea').onclick=()=>download('cifra-smart-backup-'+today()+'.json',JSON.stringify({app:'cifra-smart',v:2,songs:SONGS.map(s=>({id:s.id,t:s.t,a:s.a,k:s.k,intro:s.intro,note:s.note,raw:s.raw,tags:s.tags,c:s.c,review:s.review,src:s.src})),setlists:setlists.filter(s=>!s.del).map(s=>Object.assign({},s,{owner:undefined}))}));
-  let list=[];
-  const draw=()=>{
-    const pend=list.filter(p=>p.status==='pendente'),ok=list.filter(p=>p.status==='aprovado'),blk=list.filter(p=>p.status==='bloqueado');
-    const row=(p,acts)=>'<div class="u" data-id="'+p.id+'"><div><b>'+esc(p.nome||'(sem nome)')+'</b> <span class="pill">'+({musico:'Músico',editor:'Editor',admin:'Administrador'}[p.papel]||p.papel)+'</span><div class="e">'+esc(p.email||'')+'</div></div><div class="acts">'+acts+'</div></div>';
-    $('#us').innerHTML=(pend.length?'<p class="hint"><b>Aguardando aprovação</b></p>'+pend.map(p=>row(p,'<button class="btn gold" data-ap="musico">Aprovar como músico</button><button class="btn" data-ap="editor">Como editor</button><button class="btn ghost danger" data-st="bloqueado">Recusar</button>')).join(''):'<p class="hint">Ninguém aguardando aprovação.</p>')+
-      (ok.length?'<p class="hint" style="margin-top:16px"><b>Com acesso</b> (músico toca e monta repertórios; editor também envia e edita músicas)</p>'+ok.map(p=>row(p,p.id===PERFIL.id?'<span class="hint" style="margin:0">você</span>':'<select data-pp aria-label="Papel"><option value="musico"'+(p.papel==='musico'?' selected':'')+'>Músico</option><option value="editor"'+(p.papel==='editor'?' selected':'')+'>Editor</option><option value="admin"'+(p.papel==='admin'?' selected':'')+'>Administrador</option></select><button class="btn ghost danger" data-st="bloqueado">Bloquear</button>')).join(''):'')+
-      (blk.length?'<p class="hint" style="margin-top:16px"><b>Bloqueados</b></p>'+blk.map(p=>row(p,'<button class="btn" data-st="aprovado">Reativar</button>')).join(''):'');
-    $$('#us .u').forEach(el=>{const id=el.dataset.id;const up=async patch=>{try{await be.updatePerfil(id,patch);Object.assign(list.find(x=>x.id===id),patch);draw();toast('Atualizado')}catch(e){toast(errMsg(e))}};
-      $$('[data-ap]',el).forEach(b=>b.onclick=()=>up({status:'aprovado',papel:b.dataset.ap}));
-      $$('[data-st]',el).forEach(b=>b.onclick=()=>up({status:b.dataset.st}));
-      const pp=$('[data-pp]',el);if(pp)pp.onchange=()=>up({papel:pp.value});
+  $('#ea').onclick=()=>download('cifra-smart-backup-'+today()+'.json',JSON.stringify({app:'cifra-smart',v:2,songs:SONGS.filter(s=>!pendingSong(s)).map(s=>({id:s.id,t:s.t,a:s.a,k:s.k,intro:s.intro,note:s.note,raw:s.raw,tags:s.tags,c:s.c,review:s.review,src:s.src})),setlists:setlists.filter(s=>!s.del&&!s.shared).map(s=>Object.assign({},s,{owner:undefined,token:undefined}))}));
+  let list=[],sugs=[];
+  const nm=id=>{const p=list.find(x=>x.id===id);return p?(p.nome||p.email||''):authorName(id)};
+  const drawQueue=()=>{
+    const pend=SONGS.filter(pendingSong).sort((a,b)=>(a.upd||'').localeCompare(b.upd||''));
+    $('#aq').innerHTML=pend.length?pend.map(s=>'<div class="u" data-sid="'+esc(s.id)+'"><div><b>'+esc(s.t)+'</b> <span class="pill">'+esc(s.k||'sem tom')+'</span><div class="e">'+esc([s.a,nm(s.by)?'enviada por '+nm(s.by):'',(s.tags||[]).join(', ')].filter(Boolean).join(' | '))+'</div></div><div class="acts"><a class="btn" href="#/m/'+encodeURIComponent(s.id)+'">Ver</a><button class="btn gold" data-q="ok">Validar</button><button class="btn ghost danger" data-q="no">Recusar</button></div></div>').join(''):'<p class="hint">Nenhuma música aguardando avaliação.</p>';
+    $$('#aq .u').forEach(el=>{const s=byId.get(el.dataset.sid);
+      $('[data-q="ok"]',el).onclick=()=>approveSong(s,drawQueue);
+      $('[data-q="no"]',el).onclick=()=>askConfirm('Recusar “'+s.t+'”? A música é apagada, sai dos repertórios e os rótulos novos que vieram só com ela também são apagados.',async()=>{try{await rejectSong(s);drawQueue()}catch(e){toast(errMsg(e))}});
     });
   };
-  try{list=await be.perfis();draw()}catch(e){$('#us').innerHTML='<p class="msg err">'+esc(errMsg(e))+'</p>'}
+  const drawSugs=()=>{
+    $('#as').innerHTML=sugs.length?sugs.map(g=>{const s=byId.get(g.sid);return'<div class="u" data-g="'+g.id+'"><div><b>'+esc(s?s.t:g.sid)+'</b><div class="e">'+esc([g.byName||nm(g.by),new Date(g.at).toLocaleDateString('pt-BR')].filter(Boolean).join(' | '))+'</div></div><div class="acts"><button class="btn gold" data-s="ver">Ver e decidir</button></div></div>'}).join(''):'<p class="hint">Nenhuma sugestão pendente.</p>';
+    $$('#as [data-g]').forEach(el=>{const g=sugs.find(x=>x.id===el.dataset.g);$('[data-s]',el).onclick=()=>openSuggestion(g,()=>{sugs=sugs.filter(x=>x!==g);drawSugs()})});
+  };
+  const draw=()=>{
+    const act=list.filter(p=>p.status!=='bloqueado'),blk=list.filter(p=>p.status==='bloqueado');
+    const row=(p,acts)=>'<div class="u" data-id="'+p.id+'"><div><b>'+esc(p.nome||'(sem nome)')+'</b> <span class="pill'+(p.papel==='admin'?' adm':'')+'">'+(PAPEL[p.papel]||p.papel)+'</span><div class="e">'+esc(p.email||'')+'</div></div><div class="acts">'+acts+'</div></div>';
+    $('#us').innerHTML=act.map(p=>row(p,p.id===PERFIL.id?'<span class="hint" style="margin:0">você</span>':(p.papel==='admin'?'<button class="btn" data-pp="colaborador">Tirar de administrador</button>':'<button class="btn" data-pp="admin">Tornar administrador</button>')+'<button class="btn ghost danger" data-st="bloqueado">Bloquear</button>')).join('')+
+      (blk.length?'<p class="hint" style="margin-top:16px"><b>Bloqueados</b> (só consultam, como visitantes)</p>'+blk.map(p=>row(p,'<button class="btn" data-st="aprovado">Reativar</button>')).join(''):'');
+    $$('#us .u').forEach(el=>{const id=el.dataset.id;const up=async patch=>{try{await be.updatePerfil(id,patch);Object.assign(list.find(x=>x.id===id),patch);draw();toast('Atualizado')}catch(e){toast(errMsg(e))}};
+      $$('[data-st]',el).forEach(b=>b.onclick=()=>up({status:b.dataset.st}));
+      $$('[data-pp]',el).forEach(b=>b.onclick=()=>{const p=list.find(x=>x.id===id);if(b.dataset.pp==='admin')askConfirm('Tornar '+(p.nome||p.email)+' administrador? Poderá validar e apagar músicas e nomear outros administradores.',()=>up({papel:'admin'}));else up({papel:'colaborador'})});
+    });
+  };
+  drawQueue();
+  try{list=await be.perfis();list.forEach(p=>PERFIS_CACHE[p.id]=p.nome||p.email||'');store.set('perfisNomes',PERFIS_CACHE);draw();drawQueue()}catch(e){$('#us').innerHTML='<p class="msg err">'+esc(errMsg(e))+'</p>'}
+  try{sugs=await be.suggestions();drawSugs()}catch(e){$('#as').innerHTML='<p class="msg err">'+esc(errMsg(e))+'</p>'}
 }
 async function importAcervo(f){
   if(!f)return;const ip=$('#ip');ip.innerHTML='<div class="prog"><i></i></div><p class="hint" id="ipt">Lendo arquivo…</p>';
@@ -153,11 +169,11 @@ function paintAccount(){const b=$('#conta');if(!b)return;b.classList.toggle('vis
 function openAccount(){
   if(!PERFIL){showGate('entrar');return}
   const p=PERFIL||{};
-  const papel=p.status==='pendente'?'Aguardando aprovação do coordenador':p.status==='bloqueado'?'Acesso bloqueado':({musico:'Músico',editor:'Editor',admin:'Administrador'}[p.papel]||'');
+  const papel=p.status==='bloqueado'?'Acesso de edição bloqueado':(PAPEL[p.papel]||'');
   const go=(href,ic,t,sub)=>mItem('',ic,t,sub,'',"button").replace('<button class="mi ','<button data-go="'+href+'" class="mi ');
   openModal(mHead(p.nome||'Minha conta',[p.email,papel,navigator.onLine?'':'sem internet agora'].filter(Boolean).join(' | '))+
     (canEdit()?mGroup([go('#/enviar','up','Enviar músicas','PDF, Word, texto ou link'),mItem('nm','edit','Nova música','digitar ou colar a cifra'),go('#/r/importar','list','Importar repertório','de PDF, Word ou link')],'Acervo'):'')+
-    mGroup([mItem('sy','sync','Atualizar agora','buscar músicas e repertórios novos'),mItem('offp','cloud','Off-line e espaço','o que está guardado no aparelho'),mItem('ex','text','Exibição','notação, acidentes, tamanho'),isAdmin()?go('#/admin','users','Administração','aprovar pessoas, importar acervo'):''],'Aplicativo')+
+    mGroup([mItem('sy','sync','Atualizar agora','buscar músicas e repertórios novos'),mItem('offp','cloud','Off-line e espaço','o que está guardado no aparelho'),mItem('ex','text','Exibição','notação, acidentes, tamanho'),isAdmin()?go('#/admin','users','Administração','validar músicas, sugestões e pessoas'):''],'Aplicativo')+
     mGroup([mItem('out','out','Sair','continua podendo consultar as músicas','danger')]),
   m=>{$$('[data-go]',m).forEach(b=>b.onclick=()=>{closeModal();location.hash=b.dataset.go});
     if($('#nm'))$('#nm').onclick=()=>{closeModal();openEditor(null)};
@@ -174,7 +190,7 @@ function showGate(mode,info){
   const head='<img class="logo" src="'+IMG.logo+'" alt="Cifra Smart">';
   const forms={
     entrar:'<h1>Entrar</h1><p class="sub">Cifras, repertórios e missas do ministério</p><form id="f"><div class="field"><label for="em">E-mail</label><input id="em" type="email" autocomplete="email" required></div><div class="field"><label for="pw">Senha</label><input id="pw" type="password" autocomplete="current-password" required minlength="6"></div><button class="btn gold">Entrar</button></form><div class="links"><button id="toCad">Criar conta</button><button id="toEsq">Esqueci minha senha</button></div>',
-    criar:'<h1>Criar conta</h1><p class="sub">O coordenador do ministério aprova o seu acesso</p><form id="f"><div class="field"><label for="nm">Nome</label><input id="nm" autocomplete="name" required></div><div class="field"><label for="em">E-mail</label><input id="em" type="email" autocomplete="email" required></div><div class="field"><label for="pw">Senha (mínimo 6 caracteres)</label><input id="pw" type="password" autocomplete="new-password" required minlength="6"></div><button class="btn gold">Criar conta</button></form><div class="links"><button id="toEnt">Já tenho conta</button></div>',
+    criar:'<h1>Criar conta</h1><p class="sub">Com a conta você envia músicas, sugere correções e monta e compartilha repertórios. Músicas novas passam pela avaliação dos administradores.</p><form id="f"><div class="field"><label for="nm">Nome</label><input id="nm" autocomplete="name" required></div><div class="field"><label for="em">E-mail</label><input id="em" type="email" autocomplete="email" required></div><div class="field"><label for="pw">Senha (mínimo 6 caracteres)</label><input id="pw" type="password" autocomplete="new-password" required minlength="6"></div><button class="btn gold">Criar conta</button></form><div class="links"><button id="toEnt">Já tenho conta</button></div>',
     esqueci:'<h1>Recuperar senha</h1><p class="sub">Enviamos um link para criar uma senha nova</p><form id="f"><div class="field"><label for="em">E-mail</label><input id="em" type="email" autocomplete="email" required></div><button class="btn gold">Enviar link</button></form><div class="links"><button id="toEnt">Voltar</button></div>',
     nova:'<h1>Nova senha</h1><p class="sub">Escolha a senha que vai usar daqui para frente</p><form id="f"><div class="field"><label for="pw">Nova senha (mínimo 6 caracteres)</label><input id="pw" type="password" autocomplete="new-password" required minlength="6"></div><button class="btn gold">Salvar senha</button></form>',
     pendente:'<h1>Cadastro recebido</h1><p class="sub">Falta o coordenador do ministério aprovar o seu acesso. Assim que aprovar, é só entrar de novo.</p><button class="btn gold" id="chk">Verificar de novo</button><div class="links"><button id="sair">Sair</button></div>',
@@ -192,7 +208,7 @@ function showGate(mode,info){
       if(mode==='entrar'){await be.signIn($('#em').value.trim(),$('#pw').value);await start()}
       else if(mode==='criar'){store.set('nome',$('#nm').value.trim());const r=await be.signUp($('#nm').value.trim(),$('#em').value.trim(),$('#pw').value);
         if(r&&r.user&&Array.isArray(r.user.identities)&&!r.user.identities.length){showGate('entrar','Este e-mail já tem conta neste servidor. Entre com a senha que você já usa nele, ou toque em “Esqueci minha senha”.');return}
-        if(r&&r.session)await start();else showGate('entrar','Conta criada. Enviamos um e-mail de confirmação para <b>'+esc($('#em').value.trim())+'</b>: abra o link e depois entre aqui. O coordenador também precisa aprovar o seu acesso.')}
+        if(r&&r.session)await start();else showGate('entrar','Conta criada. Enviamos um e-mail de confirmação para <b>'+esc($('#em').value.trim())+'</b>: abra o link e depois entre aqui.')}
       else if(mode==='esqueci'){await be.reset($('#em').value.trim());msg('Se o e-mail tiver cadastro, o link chega em alguns minutos. Confira também o spam.')}
       else if(mode==='nova'){await be.newPassword($('#pw').value);recovering=false;toast('Senha alterada');await start()}
     }catch(err){msg(esc(errMsg(err)),true)}
@@ -211,7 +227,6 @@ async function start(){
   if(navigator.onLine){try{const p=await be.perfil();if(p){PERFIL=p;store.set('perfil',p)}}catch(e){}}
   if(PERFIL&&PERFIL.status==='sem-perfil'){try{const p=await be.entrar(store.get('nome','')||'');if(p&&p.id){PERFIL=p;store.set('perfil',p)}}catch(e){}}
   if(PERFIL&&PERFIL.status==='sem-perfil')PERFIL=null;
-  if(PERFIL&&PERFIL.status==='pendente')toast('Cadastro recebido. Enquanto o coordenador não aprova, você pode consultar as músicas.');
   if(PERFIL&&PERFIL.status==='bloqueado')toast('Seu acesso de edição está bloqueado. Você pode consultar as músicas.');
   enterApp();
   await syncAll();

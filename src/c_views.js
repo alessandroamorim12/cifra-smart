@@ -10,6 +10,7 @@ function route(){
   window.scrollTo(0,0);
   if(parts[0]==='m'&&parts[1])return viewSong(decodeURIComponent(parts[1]),q);
   if(parts[0]==='r'&&parts[1]==='importar')return viewImportSet();
+  if(parts[0]==='c'&&parts[1])return openSharedSet(parts[1]);
   if(parts[0]==='r'&&parts[1])return viewSetlist(parts[1]);
   if(parts[0]==='r')return viewSetlists();
   if(parts[0]==='palco')return viewStage(parts[1],+parts[2]||0);
@@ -46,19 +47,22 @@ const tagsHTML=(tags,skip)=>{const t=sortTags((tags||[]).filter(x=>x!==skip)).sl
 let libState={q:'',cat:'Todas',tags:[]};
 function searchIndex(s){return s._ix||(s._ix=norm(s.t+' '+s.a+' '+(s.tags||[]).join(' ')+' '+(s.raw||[]).filter(l=>!isChordLine(l)).join(' ')))}
 function primaryGroup(s){if(s.c)return s.c;const t=sortTags(s.tags||[]);return t[0]||'Outros momentos'}
-function songRow(s,skip){return'<li><a href="#/m/'+encodeURIComponent(s.id)+'"><span class="t">'+esc(s.t)+(canEdit()&&s.review&&s.review.length?'<span class="flag">conferir</span>':'')+'</span><span class="a">'+esc(s.a)+tagsHTML(s.tags,skip)+'</span><span class="k">'+esc(s.k)+'</span></a></li>'}
+function songRow(s,skip){return'<li><a href="#/m/'+encodeURIComponent(s.id)+'"><span class="t">'+esc(s.t)+(pendingSong(s)?'<span class="flag aval">em avaliação</span>':'')+(isAdmin()&&s.review&&s.review.length?'<span class="flag">conferir</span>':'')+'</span><span class="a">'+esc(s.a)+tagsHTML(s.tags,skip)+'</span><span class="k">'+esc(s.k)+'</span></a></li>'}
 function viewLibrary(){
   if(!SONGS.length){view.innerHTML='<div class="page-pad"><p class="empty">'+(navigator.onLine?'Carregando o acervo…':'Sem internet e sem acervo salvo neste aparelho. Conecte-se uma vez para baixar as músicas.')+'</p>'+(isAdmin()?'<p class="hint">Acervo vazio? Importe o arquivo acervo-inicial.json em <a href="#/admin">Administração</a>.</p>':'')+'</div>';return}
   const rev=SONGS.filter(s=>s.review&&s.review.length).length;
-  const cats=['Todas',...CATS,'Missa',...(canEdit()?['Para revisar']:[])];
+  const pend=SONGS.filter(pendingSong).length;
+  const cats=['Todas',...CATS,'Missa',...(pend?['Em avaliação']:[]),...(isAdmin()?['Para revisar']:[])];
   view.innerHTML='<div class="page-pad"><div class="libtop"><div class="search"><input id="q" type="search" placeholder="Buscar por título, trecho da letra, artista, rótulo ou tom (ex.: G, Em)" value="'+esc(libState.q)+'" aria-label="Buscar música"></div>'+(canEdit()?'<a class="btn gold envtop" href="#/enviar" aria-label="Enviar músicas"><span class="fl">Enviar músicas</span><span class="sh">＋ Enviar</span></a>':'')+'</div>'+
-    '<div class="chips" role="tablist">'+cats.map(c=>'<button class="chip'+(c===libState.cat?' on':'')+'" data-c="'+esc(c)+'">'+esc(c)+(c==='Para revisar'?'<span class="n">'+rev+'</span>':'')+'</button>').join('')+'<button class="chip" id="mais">Rótulos…'+(libState.tags.length?'<span class="n">'+libState.tags.length+'</span>':'')+'</button></div>'+
+    '<div class="chips" role="tablist">'+cats.map(c=>'<button class="chip'+(c===libState.cat?' on':'')+'" data-c="'+esc(c)+'">'+esc(c)+(c==='Para revisar'?'<span class="n">'+rev+'</span>':c==='Em avaliação'?'<span class="n">'+pend+'</span>':'')+'</button>').join('')+'<button class="chip" id="mais">Rótulos…'+(libState.tags.length?'<span class="n">'+libState.tags.length+'</span>':'')+'</button></div>'+
     '<div id="tf"></div><div id="res" class="libres"></div>'+(canEdit()?'<div class="btns" style="margin:22px 0"><a class="btn gold" href="#/enviar" style="text-decoration:none">Enviar músicas</a></div>':'')+'</div>';
   const draw=()=>{
     $('#tf').innerHTML=libState.tags.length?'<div class="cloud" style="margin-top:10px">'+libState.tags.map(t=>'<button class="tg on" data-t="'+esc(t)+'" aria-label="Remover filtro '+esc(t)+'">'+esc(t)+' ✕</button>').join('')+'</div>':'';
     $$('#tf .tg').forEach(b=>b.onclick=()=>{libState.tags=libState.tags.filter(x=>x!==b.dataset.t);viewLibrary()});
     const q=libState.q.trim();let list=SONGS;
+    if(!cats.includes(libState.cat))libState.cat='Todas';
     if(libState.cat==='Para revisar')list=list.filter(s=>s.review&&s.review.length);
+    else if(libState.cat==='Em avaliação')list=list.filter(pendingSong);
     else if(libState.cat==='Missa')list=list.filter(s=>(s.tags||[]).some(t=>TAGS.some(g=>g.nome===t&&g.grupo==='missa')));
     else if(libState.cat!=='Todas')list=list.filter(s=>s.c===libState.cat||(s.tags||[]).includes(libState.cat));
     if(libState.tags.length)list=list.filter(s=>libState.tags.every(t=>(s.tags||[]).includes(t)));
@@ -109,28 +113,30 @@ function viewSong(id,q){
   view.innerHTML='<section class="song">'+
     '<header class="shead" id="shead"><div class="shrow"><button class="back" aria-label="Voltar">'+IC.back+'</button><div class="st"><h1>'+esc(song.t)+'</h1><div class="by">'+esc(song.a||'')+(item?(song.a?', ':'')+'no repertório '+esc(sl.name):'')+'</div></div>'+
     (item?'<div class="setnav"><button id="snp" aria-label="Música anterior do repertório"'+(idx>0?'':' disabled')+'>‹</button><span>'+(idx+1)+'/'+sl.items.length+'</span><button id="snn" aria-label="Próxima música do repertório"'+(idx<sl.items.length-1?'':' disabled')+'>›</button></div>':'')+
+    '</div><div class="shctl" role="toolbar" aria-label="Controles da música">'+
+      '<div class="pill"><button class="step" data-d="-1" aria-label="Baixar meio tom">−</button><button class="keybox" id="kb" aria-label="Escolher tom"></button><button class="step" data-d="1" aria-label="Subir meio tom">+</button></div>'+
+      '<button class="pill pb" id="capo" aria-label="Capotraste"></button>'+
+      '<div class="pill"><button data-z="-1" aria-label="Diminuir a cifra">A−</button><button class="zl" id="zl" title="Toque para ajustar à tela" aria-label="Ajustar à tela"></button><button data-z="1" aria-label="Aumentar a cifra">A+</button></div>'+
+      '<div class="pill hidden" id="pager"><button data-p="-1" aria-label="Página anterior">‹</button><span class="rl" id="pg"></span><button data-p="1" aria-label="Próxima página">›</button></div>'+
+      '<button class="pill pb more" id="smore" aria-label="Mais opções da música" aria-haspopup="dialog">⋯</button>'+
     '</div><div id="nt"></div></header>'+
-    '<div class="sheetwrap" id="wrap"><div class="sheet" id="sheet"></div></div>'+
-    '<nav class="srail" aria-label="Controles da música">'+
-      '<div class="rg"><button class="step" data-d="1" aria-label="Subir meio tom">+</button><button class="keybox" id="kb" aria-label="Escolher tom"></button><button class="step" data-d="-1" aria-label="Baixar meio tom">−</button></div>'+
-      '<div class="rg"><button class="rb" id="capo" aria-label="Capotraste"></button><button class="rb" id="aa" aria-label="Exibição">Aa</button></div>'+
-      '<div class="rg"><button class="rb" data-z="1" aria-label="Aumentar a cifra">A+</button><button class="rb zl" id="zl" title="Toque para ajustar à tela" aria-label="Ajustar à tela"></button><button class="rb" data-z="-1" aria-label="Diminuir a cifra">A−</button></div>'+
-      '<div class="rg hidden" id="pager"><button class="rb" data-p="-1" aria-label="Página anterior">▲</button><span class="rl" id="pg"></span><button class="rb" data-p="1" aria-label="Próxima página">▼</button></div>'+
-      '<div class="rg"><button class="rb" id="smore" aria-label="Mais opções da música" aria-haspopup="dialog">⋯</button></div>'+
-    '</nav></section>';
+    '<div class="sheetwrap" id="wrap"><div class="sheet" id="sheet"></div></div></section>';
   const sheet=$('#sheet'),wrap=$('#wrap');
   const render=()=>{
     const orig=song.k||'?',cur=keyName(song,st.semi);
-    $('#kb').classList.toggle('chg',!!st.semi);$('#kb').innerHTML='<small>Tom</small><b>'+esc(cur)+'</b>'+(st.semi?'<s>'+esc(orig)+'</s>':'');
+    $('#kb').classList.toggle('chg',!!st.semi);$('#kb').innerHTML='<small>Tom</small><b>'+esc(cur)+'</b>';$('#kb').title=st.semi?'Original: '+orig:'';
     $('#capo').innerHTML='<small>Capo</small><b>'+st.capo+'</b>';$('#capo').classList.toggle('on',st.capo>0);
     const notes=[];
     if(st.capo>0)notes.push('Capo na '+st.capo+'ª casa: formas de '+esc(keyName(song,st.semi-st.capo))+', soando em '+esc(cur)+'.');
     if(song.note)notes.push(esc(song.note));
     if(item&&item.note)notes.push('Nota: '+esc(item.note));
 
-    if(canEdit()&&song.review&&song.review.length)notes.push('<b>Conferir:</b> '+esc(song.review.join('; '))+'.');
+    if(isAdmin()&&song.review&&song.review.length)notes.push('<b>Conferir:</b> '+esc(song.review.join('; '))+'.');
     const tg=song.tags&&song.tags.length?'<div class="tagrow" aria-label="Rótulos">'+sortTags(song.tags).map(t=>'<span class="tagchip">'+esc(t)+'</span>').join('')+'</div>':'';
-    $('#nt').innerHTML=(notes.length?'<div class="note">'+notes.join(' ')+'</div>':'')+tg;
+    const pv=pendingSong(song)?'<div class="aval-bar"><span><b>Em avaliação.</b> '+(isAdmin()?'Enviada'+(song.by?' por '+esc(authorName(song.by)):'')+'. Valide para todos verem, ou recuse para apagar.':'Só você e os administradores veem esta música até ela ser validada.')+'</span>'+(isAdmin()?'<span class="acts"><button class="btn gold" id="av-ok">Validar</button><button class="btn ghost danger" id="av-no">Recusar</button></span>':'')+'</div>':'';
+    $('#nt').innerHTML=pv+(notes.length?'<div class="note">'+notes.join(' ')+'</div>':'')+tg;
+    if($('#av-ok'))$('#av-ok').onclick=()=>approveSong(song,render);
+    if($('#av-no'))$('#av-no').onclick=()=>askConfirm('Recusar “'+song.t+'”? A música é apagada, sai dos repertórios e os rótulos novos que vieram só com ela também são apagados.',async()=>{try{await rejectSong(song);location.hash=item?'#/r/'+sl.id:'#/biblioteca'}catch(e){toast(errMsg(e))}});
     sheet.innerHTML=songHTML(song,st.semi,st.capo);layout();
   };
   const head=$('#shead');
@@ -141,6 +147,7 @@ function viewSong(id,q){
     wrap.classList.toggle('scrolling',res.mode==='scroll');page=Math.min(page,res.pages-1);showPage();$('#zl').textContent=zoomLabel();$('#zl').classList.toggle('on',!!zoomStep);
   };
   const showPage=()=>{sheet.scrollLeft=page*(sheet.clientWidth+GAP);$('#pager').classList.toggle('hidden',res.pages<2);$('#pg').textContent=(page+1)+'/'+res.pages};
+  const unwatch=watchSize(view.querySelector('.song'),()=>layout());
   let lastY=0;wrap.addEventListener('scroll',()=>{const y=wrap.scrollTop;if(y<12)head.classList.remove('hid');else if(y>lastY+4||y>60&&y>lastY)head.classList.add('hid');lastY=y},{passive:true});
   const goSong=d=>{if(!item)return false;const j=idx+d;if(j<0||j>=sl.items.length)return false;const it=sl.items[j];location.replace('#/m/'+encodeURIComponent(it.sid)+'?r='+sl.id+'&i='+j);return true};
   const turn=d=>{
@@ -151,47 +158,48 @@ function viewSong(id,q){
   $$('.step').forEach(b=>b.onclick=()=>{st.semi=((st.semi+(+b.dataset.d))%12+12)%12;if(st.semi>6)st.semi-=12;save();render()});
   $('#kb').onclick=()=>pickKey(song,st,()=>{save();render()});
   $('#capo').onclick=()=>pickCapo(song,st,()=>{save();render()});
-  $('#aa').onclick=()=>pickDisplay(render);
 
   $('#smore').onclick=()=>openModal(mHead(song.t,[song.a,'Tom '+keyName(song,st.semi)+(st.capo?', capo '+st.capo:'')].filter(Boolean).join(' | '))+
-    mGroup([mItem('m-share','share','Compartilhar','link, PDF ou cifra em texto'),mItem('m-pdf','pdf','Baixar PDF','esta música, no tom atual'),mItem('m-add','plus','Adicionar a um repertório','com o tom e o capo atuais')])+
-    (canEdit()?mGroup([mItem('m-ed','edit','Editar música','cifra, título e rótulos')]):''),
-    m=>{$('#m-share',m).onclick=()=>shareSong(song,st);$('#m-pdf',m).onclick=()=>{closeModal();makeSongPdf(song,st)};
+    mGroup([mItem('m-aa','text','Exibição','notação, acidentes, repetições'),mItem('m-share','share','Compartilhar','link, PDF ou cifra em texto'),mItem('m-pdf','pdf','Baixar PDF','esta música, no tom atual'),mItem('m-add','plus','Adicionar a um repertório','com o tom e o capo atuais')])+
+    (canEdit()?mGroup([editsDirect(song)?mItem('m-ed','edit','Editar música','cifra, título e rótulos'):mItem('m-ed','edit','Sugerir correção','um administrador aprova a mudança')]):mGroup([mItem('m-ed','edit','Sugerir correção','entre com sua conta para sugerir')])),
+    m=>{$('#m-aa',m).onclick=()=>{closeModal();pickDisplay(render)};$('#m-share',m).onclick=()=>shareSong(song,st);$('#m-pdf',m).onclick=()=>{closeModal();makeSongPdf(song,st)};
       $('#m-add',m).onclick=()=>{closeModal();if(needLogin('adicionar músicas aos repertórios'))return;addToSetlist(song,st)};
       if($('#m-ed',m))$('#m-ed',m).onclick=()=>{closeModal();openEditor(song)}});
   $$('#pager [data-p]').forEach(b=>b.onclick=()=>turn(+b.dataset.p));
-  $$('.srail [data-z]').forEach(b=>b.onclick=()=>{setZoom(zoomStep+(+b.dataset.z));page=0;layout()});
+  $$('.shctl [data-z]').forEach(b=>b.onclick=()=>{setZoom(zoomStep+(+b.dataset.z));page=0;layout()});
   $('#zl').onclick=()=>{setZoom(0);page=0;layout()};
   const key=e=>{if($('#modal').hidden===false||/input|textarea|select/i.test(e.target.tagName))return;if(['ArrowRight','PageDown',' ','ArrowDown'].includes(e.key)){e.preventDefault();turn(1)}else if(['ArrowLeft','PageUp','ArrowUp'].includes(e.key)){e.preventDefault();turn(-1)}};
   let t;const rs=()=>{clearTimeout(t);t=setTimeout(layout,120)};
   document.addEventListener('keydown',key);window.addEventListener('resize',rs);
-  cleanup=()=>{document.removeEventListener('keydown',key);window.removeEventListener('resize',rs)};
+  cleanup=()=>{unwatch();document.removeEventListener('keydown',key);window.removeEventListener('resize',rs)};
   render();
 }
 
 /* ====================== editor ====================== */
 function openEditor(song){
-  if(!canEdit()){toast('Só editores podem editar músicas');return}
-  const isNew=!song;const s=song||{t:'',a:'',k:'',intro:'',raw:[],tags:[]};
+  if(!canEdit()){if(!needLogin('editar músicas'))toast('Entre com sua conta para editar músicas');return}
+  const isNew=!song;const asSug=!!song&&!editsDirect(song);const s=song||{t:'',a:'',k:'',intro:'',raw:[],tags:[]};
   const sel=new Set(s.tags||[]);
-  openModal('<h3>'+(isNew?'Nova música':'Editar música')+'</h3><p class="hint">Acordes na linha de cima e letra na de baixo, alinhados pela coluna. Também aceita colar ChordPro, como <code>[G]Canto ao Se[D]nhor</code>.</p>'+
+  openModal('<h3>'+(isNew?'Nova música':asSug?'Sugerir correção':'Editar música')+'</h3>'+(isNew&&!isAdmin()?'<p class="msg">A música entra <b>em avaliação</b>: só você e os administradores a veem até ela ser validada.</p>':asSug?'<p class="msg">Esta música já foi validada. Sua alteração vai como <b>sugestão</b> para um administrador aprovar.</p>':'')+'<p class="hint">Acordes na linha de cima e letra na de baixo, alinhados pela coluna. Também aceita colar ChordPro, como <code>[G]Canto ao Se[D]nhor</code>.</p>'+
     '<div class="grid2"><div class="field"><label for="ft">Título</label><input id="ft" value="'+esc(s.t)+'"></div><div class="field"><label for="fa">Artista ou comunidade</label><input id="fa" value="'+esc(s.a)+'"></div>'+
     '<div class="field"><label for="fk">Tom</label><input id="fk" value="'+esc(s.k)+'" placeholder="Ex.: D, Em"></div><div class="field"><label for="fi">Intro</label><input id="fi" value="'+esc(s.intro)+'"></div></div>'+
     '<div class="field"><label>Rótulos (toque para marcar; pode marcar vários)</label><div id="cl"></div></div>'+
     '<div class="field"><label for="fr">Cifra</label><textarea id="fr" spellcheck="false">'+esc((s.raw||[]).join('\n'))+'</textarea></div>'+
-    '<div class="btns"><button class="btn gold" id="sv">Salvar música</button>'+(song&&isAdmin()?'<button class="btn ghost danger" id="dl">Excluir música</button>':'')+'<button class="btn ghost" id="cx">Cancelar</button></div>',
+    '<div class="btns"><button class="btn gold" id="sv">'+(asSug?'Enviar sugestão':'Salvar música')+'</button>'+(song&&isAdmin()?'<button class="btn ghost danger" id="dl">Excluir música</button>':'')+'<button class="btn ghost" id="cx">Cancelar</button></div>',
   m=>{
     mountCloud($('#cl',m),sel,true);
     const fill=txt=>{if(/\[[A-G][^\]]*\]|\{\s*title/i.test(txt)){const r=chordproToRaw(txt);$('#fr').value=r.raw.join('\n');if(r.meta.t&&!$('#ft').value)$('#ft').value=r.meta.t;if(r.meta.a&&!$('#fa').value)$('#fa').value=r.meta.a;if(r.meta.k&&!$('#fk').value)$('#fk').value=r.meta.k}else $('#fr').value=txt};
     $('#fr').addEventListener('paste',e=>{const txt=(e.clipboardData||window.clipboardData).getData('text');if(/\[[A-G][^\]]*\]/.test(txt)){e.preventDefault();fill(txt)}});
     $('#cx').onclick=closeModal;
-    if($('#dl'))$('#dl').onclick=()=>askConfirm('Excluir “'+song.t+'” do acervo de todos?',async()=>{try{const d=Object.assign({},song,{del:true});await be.saveSongs([d]);mergeSongs([Object.assign(d,{upd:new Date().toISOString()})]);location.hash='#/'}catch(e){toast(errMsg(e))}});
+    if($('#dl'))$('#dl').onclick=()=>askConfirm(pendingSong(song)?'Recusar “'+song.t+'”? A música é apagada junto com os rótulos novos que vieram com ela e sai dos repertórios.':'Excluir “'+song.t+'” do acervo de todos?',async()=>{try{if(pendingSong(song)){await rejectSong(song);closeModal()}else{const d=Object.assign({},song,{del:true});await be.saveSongs([d]);mergeSongs([Object.assign(d,{upd:new Date().toISOString()})])}location.hash='#/'}catch(e){toast(errMsg(e))}});
     $('#sv').onclick=async()=>{
       const d={t:$('#ft').value.trim()||'Sem título',a:$('#fa').value.trim(),k:$('#fk').value.trim(),intro:$('#fi').value.trim(),raw:$('#fr').value.replace(/\t/g,'        ').split(/\r?\n/).map(l=>l.trimEnd()),tags:sortTags([...sel]),review:[]};
       const out=isNew?Object.assign({id:CSImport.slugify(d.t,new Set(cacheSongs.map(x=>x.id))),c:null,src:'Cadastro manual',isNew:true},d):Object.assign({},song,d);
       $('#sv').disabled=true;$('#sv').textContent='Salvando…';
-      try{await be.saveSongs([out]);delete out.isNew;out.upd=new Date().toISOString();mergeSongs([out]);closeModal();toast('Música salva');if(isNew)location.hash='#/m/'+out.id;else route()}
-      catch(e){$('#sv').disabled=false;$('#sv').textContent='Salvar música';toast(errMsg(e))}
+      try{const r=await saveSongEdits([out]);closeModal();
+        if(r.sugg.length)toast('Sugestão enviada. Um administrador vai avaliar.');else toast(isNew&&!isAdmin()?'Música enviada para avaliação':'Música salva');
+        if(isNew)location.hash='#/m/'+out.id;else route()}
+      catch(e){$('#sv').disabled=false;$('#sv').textContent=asSug?'Enviar sugestão':'Salvar música';toast(errMsg(e))}
     };
   });
 }
@@ -202,16 +210,16 @@ const fmtDate=d=>d?new Date(d+'T12:00:00').toLocaleDateString('pt-BR',{day:'2-di
 let setsState={q:'',f:'todos'};
 function viewSetlists(){
   const all=setlists.filter(s=>!s.del).sort((a,b)=>(b.date||'').localeCompare(a.date||'')||(a.name||'').localeCompare(b.name||''));
-  const nM=all.filter(s=>s.type==='Missa').length,nO=all.length-nM,nOff=all.filter(s=>offlineSets[s.id]).length;
+  const nSh=all.filter(s=>s.shared).length,nM=all.filter(s=>s.type==='Missa').length,nO=all.length-nM,nOff=all.filter(s=>offlineSets[s.id]).length;
   view.innerHTML='<div class="page-pad"><div class="rep-head"><h2 class="view">Repertórios</h2><div class="btns"><button class="btn gold" id="nm">Montar missa</button><button class="btn" id="nw">Novo repertório</button><button class="btn ghost" id="more" aria-haspopup="dialog">Importar…</button></div></div>'+
     '<div class="search"><input id="rq" type="search" placeholder="Buscar por nome, data, tipo ou música" value="'+esc(setsState.q)+'" aria-label="Buscar repertório"></div>'+
-    '<div class="chips" role="tablist">'+[['todos','Todos',all.length],['missa','Missas',nM],['outros','Outros',nO],['off','Baixados',nOff]].map(([k,l,n])=>'<button class="chip'+(setsState.f===k?' on':'')+'" data-f="'+k+'" role="tab" aria-selected="'+(setsState.f===k)+'">'+l+' <small>'+n+'</small></button>').join('')+'</div>'+
+    '<div class="chips" role="tablist">'+[['todos','Todos',all.length],['missa','Missas',nM],['outros','Outros',nO],['off','Baixados',nOff],...(nSh?[['sh','Compartilhados comigo',nSh]]:[])].map(([k,l,n])=>'<button class="chip'+(setsState.f===k?' on':'')+'" data-f="'+k+'" role="tab" aria-selected="'+(setsState.f===k)+'">'+l+' <small>'+n+'</small></button>').join('')+'</div>'+
     '<div id="rl"></div><p class="hint" style="margin-top:18px"><a href="#/offline" class="lnk">Ver o que está guardado no aparelho e liberar espaço</a></p></div>';
   const draw=()=>{
     const ws=norm(setsState.q).split(/\s+/).filter(Boolean);
-    const list=all.filter(s=>(setsState.f==='todos'||(setsState.f==='missa'&&s.type==='Missa')||(setsState.f==='outros'&&s.type!=='Missa')||(setsState.f==='off'&&offlineSets[s.id]))&&
+    const list=all.filter(s=>(setsState.f==='todos'||(setsState.f==='missa'&&s.type==='Missa')||(setsState.f==='outros'&&s.type!=='Missa')||(setsState.f==='off'&&offlineSets[s.id])||(setsState.f==='sh'&&s.shared))&&
       (!ws.length||(()=>{const hay=norm([s.name,s.type,fmtDate(s.date),s.date,...s.items.map(it=>{const x=byId.get(it.sid);return x?x.t:''})].join(' '));return ws.every(w=>hay.includes(w))})()));
-    $('#rl').innerHTML=list.length?'<ul class="list">'+list.map(s=>'<li><a href="#/r/'+s.id+'"><span class="t">'+esc(s.name)+(offlineSets[s.id]?'<span class="flag off">off-line</span>':'')+'</span><span class="a">'+esc([fmtDate(s.date),s.type,s.items.length+' música'+(s.items.length===1?'':'s')].filter(Boolean).join(', '))+'</span></a></li>').join('')+'</ul>':
+    $('#rl').innerHTML=list.length?'<ul class="list">'+list.map(s=>'<li><a href="#/r/'+s.id+'"><span class="t">'+esc(s.name)+(offlineSets[s.id]?'<span class="flag off">off-line</span>':'')+(s.shared?'<span class="flag sh">compartilhado</span>':canEditSet(s)&&s.vis&&s.vis!=='publico'?'<span class="flag vis">'+VIS[s.vis].t.toLowerCase()+'</span>':'')+'</span><span class="a">'+esc([fmtDate(s.date),s.type,s.items.length+' música'+(s.items.length===1?'':'s')].filter(Boolean).join(', '))+'</span></a></li>').join('')+'</ul>':
       '<p class="empty">'+(all.length?'Nenhum repertório encontrado para esta busca.':'Nenhum repertório ainda. Monte a missa do domingo ou crie um repertório para o próximo encontro e escolha o tom e o capo de cada música.')+'</p>';
   };
   draw();
@@ -232,7 +240,7 @@ function editSetlistMeta(sl,after,onNew,presetType){
   ()=>{$('#cx').onclick=closeModal;$('#sn').focus();if($('#toimp'))$('#toimp').onclick=()=>{closeModal();location.hash='#/r/importar'};$('#ok').onclick=()=>{
     const name=$('#sn').value.trim();if(!name){$('#sn').focus();return}
     if(sl){Object.assign(sl,{name,date:$('#sd').value,type:$('#sy').value});saveSets(sl);closeModal();after&&after();return}
-    const n={id:uid(),name,date:$('#sd').value,type:$('#sy').value,items:[],owner:PERFIL&&PERFIL.id};
+    const n={id:uid(),name,date:$('#sd').value,type:$('#sy').value,items:[],owner:PERFIL&&PERFIL.id,vis:defVis()};
     if(n.type==='Missa')n.items=[];
     setlists.push(n);saveSets(n);closeModal();if(onNew){onNew(n);saveSets(n);return}location.hash='#/r/'+n.id;
   }});
@@ -242,8 +250,8 @@ function viewSetlist(id){
   const ed=canEditSet(sl);
   const draw=()=>{
     view.innerHTML='<div class="page-pad"><button class="backlnk" id="rback" type="button">'+IC.back+'<span>Repertórios</span></button><div class="rep-head"><div><h2 class="view" style="margin-bottom:2px">'+esc(sl.name)+'</h2><div class="meta">'+esc([fmtDate(sl.date),sl.type].filter(Boolean).join(', '))+(ed?' <button class="btn ghost" id="me" style="padding:3px 10px;margin-left:6px">Alterar</button>':'')+'</div></div>'+
-      '<div class="btns"><button class="btn gold" id="play"'+(sl.items.length?'':' disabled')+'>Modo palco</button><button class="btn" id="pdf"'+(sl.items.length?'':' disabled')+'>PDF com índice</button><button class="btn" id="wd"'+(sl.items.length?'':' disabled')+' title="Só as letras, uma música por página, para montar os slides">Word para data show</button><button class="btn ghost" id="mais" aria-haspopup="dialog">Mais…</button></div></div>'+(offlineSets[sl.id]?'<p class="hint" style="margin:-4px 0 10px">Disponível off-line neste aparelho.</p>':'')+
-      '<ol class="items">'+sl.items.map((it,i)=>{const s=byId.get(it.sid);if(!s)return'<li class="item"><span class="num">'+(i+1)+'</span><span class="nm">Música removida</span>'+(ed?'<span class="mv"><button data-a="rm" data-i="'+i+'" aria-label="Remover">✕</button></span>':'<span></span>')+'</li>';
+      '<div class="btns"><button class="btn gold" id="play"'+(sl.items.length?'':' disabled')+'>Modo palco</button><button class="btn" id="pdf"'+(sl.items.length?'':' disabled')+'>PDF com índice</button><button class="btn" id="wd"'+(sl.items.length?'':' disabled')+' title="Só as letras, uma música por página, para montar os slides">Word para data show</button><button class="btn ghost" id="mais" aria-haspopup="dialog">Mais…</button></div></div>'+visLine(sl)+(offlineSets[sl.id]?'<p class="hint" style="margin:-4px 0 10px">Disponível off-line neste aparelho.</p>':'')+
+      '<ol class="items">'+sl.items.map((it,i)=>{const s=byId.get(it.sid);if(!s)return'<li class="item"><span class="num">'+(i+1)+'</span><span class="nm gone">Música em avaliação ou removida</span>'+(ed?'<span class="mv"><button data-a="rm" data-i="'+i+'" aria-label="Remover">✕</button></span>':'<span></span>')+'</li>';
         const ks=keyChoices(s);
         return'<li class="item"><span class="num">'+(i+1)+'</span><a class="nm" href="#/m/'+encodeURIComponent(s.id)+'?r='+sl.id+'&i='+i+'">'+esc(s.t)+'</a>'+(ed?'<span class="mv"><button data-a="up" data-i="'+i+'" aria-label="Subir">↑</button><button data-a="dn" data-i="'+i+'" aria-label="Descer">↓</button><button data-a="rm" data-i="'+i+'" aria-label="Remover">✕</button></span>':'<span></span>')+
         '<div class="opts">'+(ks.length?'<select data-f="semi" data-i="'+i+'" aria-label="Tom"'+((it.semi||0)?' class="chg"':'')+(ed?'':' disabled')+'>'+ks.map(k=>'<option value="'+k.semi+'"'+(k.semi===(it.semi||0)?' selected':'')+'>Tom '+esc(k.name)+(k.semi===0?' (original)':'')+'</option>').join('')+'</select>':'')+
@@ -258,10 +266,14 @@ function viewSetlist(id){
     $('#rback').onclick=()=>{location.hash='#/r'};
     $('#wd').onclick=()=>exportWord(sl);
     $('#mais').onclick=()=>openModal(mHead(sl.name,[fmtDate(sl.date),sl.type,sl.items.length+' músicas'].filter(Boolean).join(' | '))+
-      mGroup([mItem('psh','share','Compartilhar PDF','com índice, para WhatsApp ou e-mail'),mItem('off','cloud',offlineSets[sl.id]?'Atualizar cópia off-line':'Baixar para usar off-line','funciona sem internet neste aparelho'),mItem('cp','copy','Copiar repertório','cria “'+copyName(sl.name)+'”'),mItem('exp','file','Exportar arquivo (.json)','para abrir em outro aparelho')])+
-      (ed?mGroup([mItem('del','trash','Excluir repertório','as músicas continuam na biblioteca','danger')]):''),
+      mGroup([mItem('lnk','link','Compartilhar link','quem receber abre no app, sem precisar de conta'),mItem('psh','share','Compartilhar PDF','com índice, para WhatsApp ou e-mail'),mItem('off','cloud',offlineSets[sl.id]?'Atualizar cópia off-line':'Baixar para usar off-line','funciona sem internet neste aparelho'),mItem('cp','copy','Copiar repertório','cria “'+copyName(sl.name)+'”'),mItem('exp','file','Exportar arquivo (.json)','para abrir em outro aparelho')])+
+      (ed?mGroup([mItem('vis','lock','Privacidade',VIS[sl.vis||'publico'].t+': '+VIS[sl.vis||'publico'].d),mItem('del','trash','Excluir repertório','as músicas continuam na biblioteca','danger')]):'')+
+      (sl.shared?mGroup([mItem('unsh','trash','Tirar da minha lista','repertório compartilhado com você','danger')]):''),
     m=>{
       $('#psh',m).onclick=()=>{closeModal();makeSetlistPdf(sl)};
+      $('#lnk',m).onclick=()=>{closeModal();shareSetLink(sl,draw)};
+      if($('#vis',m))$('#vis',m).onclick=()=>{closeModal();pickVis(sl,draw)};
+      if($('#unsh',m))$('#unsh',m).onclick=()=>{closeModal();sharedTokens=sharedTokens.filter(t=>t!==sl.token);store.set('sharedTokens',sharedTokens);setlists=setlists.filter(x=>x!==sl);store.set('sets',setlists);location.hash='#/r'};
       $('#off',m).onclick=()=>{closeModal();downloadOffline(sl,draw)};
       $('#cp',m).onclick=()=>{closeModal();if(needLogin('copiar repertórios'))return;copySetlist(sl)};
       $('#exp',m).onclick=()=>{closeModal();exportSetlist(sl)};
@@ -303,7 +315,7 @@ async function downloadOffline(sl,done){
   toast('Baixando para usar off-line…');
   try{
     await syncAll(true);
-    const files=['./','index.html','app.css','app.js','import.js','vendor/supabase.js','vendor/docx.min.js','vendor/jspdf.min.js','vendor/atkinson-400.ttf','vendor/atkinson-700.ttf','manifest.webmanifest',IMG.logo,IMG.wm,
+    const files=['./','index.html','app.css','app.js','import.js','vendor/supabase.js','vendor/docx.min.js','vendor/jspdf.min.js','vendor/atkinson-400.ttf','vendor/atkinson-700.ttf','assets/marca/icone-pdf.png','assets/marca/wordmark-pdf.png','manifest.webmanifest',IMG.logo,IMG.wm,
       'assets/fonts/atkinson-hyperlegible-next-latin-400-normal.woff2','assets/fonts/atkinson-hyperlegible-next-latin-700-normal.woff2','assets/fonts/atkinson-hyperlegible-next-latin-800-normal.woff2'];
     if('caches' in window){const c=await caches.open('cs-offline');await Promise.all(files.map(f=>fetch(f,{cache:'reload'}).then(r=>r.ok&&c.put(f,r)).catch(()=>{})))}
     try{navigator.storage&&navigator.storage.persist&&await navigator.storage.persist()}catch(e){}
@@ -320,13 +332,13 @@ function copyName(name){
   return base+' cópia';
 }
 function copySetlist(sl){
-  const n={id:uid(),name:copyName(sl.name),date:sl.date,type:sl.type,items:JSON.parse(JSON.stringify(sl.items||[])),owner:PERFIL&&PERFIL.id};
+  const n={id:uid(),name:copyName(sl.name),date:sl.date,type:sl.type,items:JSON.parse(JSON.stringify(sl.items||[])),owner:PERFIL&&PERFIL.id,vis:defVis()};
   setlists.push(n);saveSets(n);location.hash='#/r/'+n.id;toast('Cópia criada: '+n.name);
 }
 function importSetlist(f){
   if(!f)return;const r=new FileReader();r.onload=()=>{try{const d=JSON.parse(r.result);if(!d.setlist)throw 0;
     const missing=(d.songs||[]).filter(s=>!byId.has(s.id));
-    const n=Object.assign({},d.setlist,{id:uid(),owner:PERFIL&&PERFIL.id,del:false});
+    const n=Object.assign({},d.setlist,{id:uid(),owner:PERFIL&&PERFIL.id,del:false,vis:defVis(),token:null,shared:false});
     n.items=(n.items||[]).filter(it=>byId.has(it.sid));
     setlists.push(n);saveSets(n);location.hash='#/r/'+n.id;
     toast(missing.length?'Repertório importado. '+missing.length+' música(s) não estão no acervo e ficaram de fora.':'Repertório importado');

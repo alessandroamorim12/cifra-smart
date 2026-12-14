@@ -46,20 +46,28 @@ let SONGS=[],byId=new Map();
 function refreshSongs(){SONGS=cacheSongs.filter(s=>!s.del).sort((a,b)=>a.t.localeCompare(b.t,'pt-BR'));byId=new Map(SONGS.map(s=>[s.id,s]));}
 refreshSongs();
 const savePrefs=()=>store.set('prefs',prefs);
-const canEdit=()=>!!PERFIL&&PERFIL.status==='aprovado'&&(PERFIL.papel==='editor'||PERFIL.papel==='admin');
-const isAdmin=()=>!!PERFIL&&PERFIL.status==='aprovado'&&PERFIL.papel==='admin';
+/* perfis: visitante (sem senha) consulta; colaborador (com senha) envia, edita e monta repertórios; administrador valida */
 const logged=()=>!!PERFIL&&PERFIL.status==='aprovado';
-const canEditSet=sl=>logged()&&(sl.owner===PERFIL.id||!sl.owner||canEdit());
+const isAdmin=()=>logged()&&PERFIL.papel==='admin';
+const canEdit=()=>logged();
+const PAPEL={colaborador:'Colaborador',admin:'Administrador',musico:'Colaborador',editor:'Colaborador'};
+const canEditSet=sl=>logged()&&!sl.shared&&(sl.owner===PERFIL.id||!sl.owner||isAdmin());
+/* edição direta: administrador, música nova, ou música própria ainda em avaliação; o resto vira sugestão */
+const editsDirect=s=>isAdmin()||!!s.isNew||(s.st==='avaliacao'&&!!PERFIL&&s.by===PERFIL.id);
+const pendingSong=s=>!!s&&s.st==='avaliacao';
+let sharedTokens=store.get('sharedTokens',[]);
 /* ações que exigem conta: abre a tela de entrada com o motivo */
-function needLogin(why){if(logged())return false;if(PERFIL&&PERFIL.status==='pendente'){toast('Seu cadastro ainda aguarda a aprovação do coordenador.');return true}showGate('entrar','Entre para '+why+'.');return true}
+function needLogin(why){if(logged())return false;if(PERFIL&&PERFIL.status==='bloqueado'){toast('Seu acesso de edição está bloqueado. Fale com um administrador.');return true}showGate('entrar','Entre para '+why+'.');return true}
 const tagOrder=t=>{const x=TAGS.find(g=>g.nome===t);return x?x.ordem:500};
 const sortTags=a=>a.slice().sort((x,y)=>tagOrder(x)-tagOrder(y)||x.localeCompare(y,'pt-BR'));
 
 /* ====================== banco (Supabase) ====================== */
-const toSong=r=>({id:r.id,t:r.titulo,a:r.artista||'',k:r.tom||'',intro:r.intro||'',note:r.nota||'',raw:r.cifra||[],tags:r.rotulos||[],c:r.categoria||null,review:r.revisar||[],src:r.origem||'',rev:r.rev,upd:r.atualizado_em,del:!!r.excluido});
+const toSong=r=>({id:r.id,t:r.titulo,a:r.artista||'',k:r.tom||'',intro:r.intro||'',note:r.nota||'',raw:r.cifra||[],tags:r.rotulos||[],c:r.categoria||null,review:r.revisar||[],src:r.origem||'',rev:r.rev,upd:r.atualizado_em,del:!!r.excluido,st:r.status||'aprovada',by:r.criado_por||null});
 const toRow=s=>({id:s.id,titulo:s.t,artista:s.a||'',tom:s.k||'',intro:s.intro||'',nota:s.note||'',cifra:s.raw||[],rotulos:s.tags||[],categoria:s.c||null,revisar:s.review||[],origem:s.src||null,excluido:!!s.del});
-const toSet=r=>({id:r.id,name:r.nome,date:r.data,type:r.tipo,items:r.itens||[],owner:r.criado_por,upd:r.atualizado_em,del:!!r.excluido});
-const fromSet=s=>({id:s.id,nome:s.name,data:s.date||null,tipo:s.type||null,itens:s.items||[],excluido:!!s.del});
+const toSet=r=>({id:r.id,name:r.nome,date:r.data,type:r.tipo,items:r.itens||[],owner:r.criado_por,upd:r.atualizado_em,del:!!r.excluido,vis:r.visibilidade||'publico',token:r.token||null});
+const fromSet=s=>Object.assign({id:s.id,nome:s.name,data:s.date||null,tipo:s.type||null,itens:s.items||[],excluido:!!s.del},s.vis?{visibilidade:s.vis}:{});
+const SUG_FIELDS=['titulo','artista','tom','intro','nota','cifra','rotulos','categoria'];
+const toSug=r=>({id:r.id,sid:r.musica_id,data:r.dados||{},by:r.autor,byName:r.autor_nome||'',at:r.criado_em});
 function makeBackend(){
   if(window.CS_TEST_BACKEND)return window.CS_TEST_BACKEND;
   const sb=window.supabase.createClient(CFG.url,CFG.key,{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:true,storageKey:'cs.auth'}});
@@ -87,6 +95,13 @@ function makeBackend(){
     async audioUrl(path){return ok(await sb.storage.from(CFG.bucket).createSignedUrl(path,3600)).signedUrl},
     async deleteAudio(a){await sb.storage.from(CFG.bucket).remove([a.caminho]);ok(await sb.from('cs_audios').delete().eq('id',a.id))},
     async uploadOriginal(file){const path='originais/'+today()+'-'+Date.now()+'-'+safeName(file.name);await sb.storage.from(CFG.bucket).upload(path,file,{contentType:file.type||'application/octet-stream'})},
+    async suggest(s){const row=toRow(s);const d={};SUG_FIELDS.forEach(k=>d[k]=row[k]);ok(await sb.from('cs_sugestoes').insert({musica_id:s.id,dados:d,autor:PERFIL.id,autor_nome:PERFIL.nome||PERFIL.email||''}))},
+    async suggestions(){return ok(await sb.from('cs_sugestoes').select('*').order('criado_em')).map(toSug)},
+    async dropSuggestion(id){ok(await sb.from('cs_sugestoes').delete().eq('id',id))},
+    async approveSong(id){ok(await sb.from('cs_musicas').update({status:'aprovada'}).eq('id',id))},
+    async rejectSong(id){const r=ok(await sb.rpc('cs_rejeitar_musica',{p_id:id}));try{if(r&&r.audios&&r.audios.length)await sb.storage.from(CFG.bucket).remove(r.audios)}catch(e){}return r},
+    async setByToken(t){const r=ok(await sb.rpc('cs_repertorio_link',{p_token:t}));if(!r||!r.rep)return null;return{set:toSet(r.rep),songs:(r.musicas||[]).map(toSong)}},
+    async setToken(id){const r=ok(await sb.from('cs_repertorios').select('token,visibilidade').eq('id',id).maybeSingle());return r},
     async perfis(){return ok(await sb.from('cs_perfis').select('*').order('criado_em',{ascending:false}))},
     async updatePerfil(id,patch){ok(await sb.from('cs_perfis').update(patch).eq('id',id))}
   };
@@ -100,6 +115,16 @@ window.addEventListener('online',()=>{setOffline();syncAll()});window.addEventLi
 function mergeSongs(list){const m=new Map(cacheSongs.map(s=>[s.id,s]));let max=songsSync;for(const s of list){m.set(s.id,s);if(!max||s.upd>max)max=s.upd}cacheSongs=[...m.values()];songsSync=max;persistSongs();refreshSongs();}
 async function pushSet(sl){try{await be.saveSet(sl);pendingSets=pendingSets.filter(id=>id!==sl.id)}catch(e){if(!pendingSets.includes(sl.id))pendingSets.push(sl.id)}store.set('pendingSets',pendingSets);}
 function saveSets(sl){store.set('sets',setlists);if(sl){sl.upd=new Date().toISOString();store.set('sets',setlists);pushSet(sl)}}
+/* salva músicas respeitando o perfil: o que não pode ser editado direto vai como sugestão para os administradores */
+async function saveSongEdits(list){
+  const direct=[],sugg=[];
+  for(const s of list){if(editsDirect(s)){if(s.isNew&&!isAdmin()){s.st='avaliacao';s.by=PERFIL.id}direct.push(s)}else sugg.push(s)}
+  if(direct.length)await be.saveSongs(direct);
+  for(const s of sugg)await be.suggest(s);
+  direct.forEach(s=>{delete s.isNew;s.upd=new Date().toISOString()});
+  if(direct.length)mergeSongs(direct);
+  return{direct,sugg};
+}
 async function syncAll(quiet){
   if(syncing||!navigator.onLine||!be)return;syncing=true;
   try{
@@ -111,7 +136,10 @@ async function syncAll(quiet){
     /* música excluída some também de quem consulta sem login (que não recebe a marca de exclusão) */
     try{const ids=await be.songIds();if(ids&&ids.length){const set=new Set(ids);const gone=cacheSongs.filter(x=>!x.del&&!set.has(x.id));if(gone.length&&gone.length<cacheSongs.length/2)mergeSongs(gone.map(x=>Object.assign({},x,{del:true})))}}catch(e){}
     const local=new Map(setlists.map(s=>[s.id,s]));
-    setlists=sets.map(s=>pendingSets.includes(s.id)&&local.get(s.id)?local.get(s.id):s).concat(setlists.filter(s=>pendingSets.includes(s.id)&&!sets.some(x=>x.id===s.id)));
+    const shared=[];
+    for(const t of sharedTokens.slice()){try{const r=await be.setByToken(t);if(!r){sharedTokens=sharedTokens.filter(x=>x!==t);continue}if(r.songs.length)mergeSongs(r.songs.filter(x=>!byId.has(x.id)));if(!sets.some(x=>x.id===r.set.id))shared.push(Object.assign(r.set,{shared:true}))}catch(e){const old=setlists.find(x=>x.shared&&x.token===t);if(old)shared.push(old)}}
+    store.set('sharedTokens',sharedTokens);
+    setlists=sets.map(s=>pendingSets.includes(s.id)&&local.get(s.id)?local.get(s.id):s).concat(setlists.filter(s=>pendingSets.includes(s.id)&&!sets.some(x=>x.id===s.id)),shared);
     store.set('sets',setlists);
     if(tags&&tags.length){TAGS=tags;store.set('tags',TAGS)}
     const r=(location.hash.slice(2).split('/')[0]||'');

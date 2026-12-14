@@ -162,11 +162,12 @@ function viewImportSet(){
         }
         items.push({sid,semi:0,capo,note});
       }
-      if(news.length){b.textContent='Cadastrando '+news.length+' música(s)…';await be.saveSongs(news);news.forEach(s=>{delete s.isNew;s.upd=new Date().toISOString()});mergeSongs(news)}
-      if(updates.size){b.textContent='Adicionando rótulos…';const ups=[...updates.values()];await be.saveSongs(ups);ups.forEach(s=>s.upd=new Date().toISOString());mergeSongs(ups)}
-      const n={id:uid(),name,date:$('#id').value,type:$('#it').value,items,owner:PERFIL&&PERFIL.id};
+      let sugN=0;
+      if(news.length){b.textContent='Cadastrando '+news.length+' música(s)…';await saveSongEdits(news)}
+      if(updates.size){b.textContent='Adicionando rótulos…';sugN=(await saveSongEdits([...updates.values()])).sugg.length}
+      const n={id:uid(),name,date:$('#id').value,type:$('#it').value,items,owner:PERFIL&&PERFIL.id,vis:defVis()};
       setlists.push(n);saveSets(n);
-      toast('Repertório criado: '+items.length+' música(s)'+(news.length?', '+news.length+' nova(s) no acervo':'')+(updates.size?', '+updates.size+' com rótulo novo':''));
+      toast('Repertório criado: '+items.length+' música(s)'+(news.length?', '+news.length+' nova(s) no acervo':'')+(updates.size-sugN?', '+(updates.size-sugN)+' com rótulo novo':'')+(sugN?', '+sugN+' rótulo(s) enviados para avaliação':'')+(news.length&&!isAdmin()?'. As músicas novas ficam em avaliação até um administrador validar':''));
       location.hash='#/r/'+n.id;
     }catch(e){b.disabled=false;b.textContent='Criar repertório';toast(errMsg(e))}
   }

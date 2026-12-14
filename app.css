@@ -583,3 +583,53 @@ body.home .top .brand{visibility:hidden}
 .h-logo.esc img{display:block}
 html[data-tema=escuro] .h-logo.cla{display:none}html[data-tema=escuro] .h-logo.esc{display:flex}
 @media (prefers-color-scheme:dark){html:not([data-tema=claro]) .h-logo.cla{display:none}html:not([data-tema=claro]) .h-logo.esc{display:flex}}
+
+/* ====== tela da música: controles no cabeçalho (some ao rolar) ====== */
+.srail{display:none}
+.song .sheetwrap{padding:10px 16px 14px}
+.shead{padding:6px 8px 6px 6px}
+.shctl{display:flex;align-items:center;gap:6px;padding:6px 2px 2px;overflow-x:auto;scrollbar-width:none}
+.shctl::-webkit-scrollbar{display:none}
+.shctl .pill{flex:none;display:flex;align-items:center;height:40px;background:var(--superficie);border:1px solid var(--linha);border-radius:999px;overflow:hidden}
+.shctl .pill.hidden{display:none}
+.shctl .pill button{height:38px;min-width:36px;border:0;background:transparent;color:var(--tinta);font:inherit;font-weight:800;font-size:15px;cursor:pointer;padding:0 8px}
+.shctl .pill button:hover{background:var(--superficie2)}
+.shctl .pill button:focus-visible{outline:2px solid var(--marca);outline-offset:-2px}
+.shctl .step{font-size:21px;color:var(--acorde);min-width:38px}
+.shctl .keybox,.shctl #capo{display:flex;flex-direction:column;align-items:center;justify-content:center;line-height:1.05;border:0;min-width:48px;padding:0 6px}
+.shctl .keybox{background:var(--superficie2);border-radius:0}
+.shctl small{font-size:10px;font-weight:700;color:var(--pedra)}
+.shctl .keybox b{font-size:17px;color:var(--acorde)}
+.shctl .keybox.chg{background:var(--ambar-claro)}.shctl .keybox.chg b{color:var(--ambar)}
+.shctl .pb{padding:0 12px;color:var(--tinta);font:inherit;font-weight:800;cursor:pointer}
+.shctl #capo b{font-size:15px}
+.shctl #capo.on{background:var(--ambar-claro);border-color:var(--ambar)}.shctl #capo.on b{color:var(--ambar)}
+.shctl .zl{font-size:11px!important;color:var(--pedra)!important;min-width:44px}
+.shctl .zl.on{color:var(--acorde)!important}
+.shctl .rl{font-size:12px;font-weight:700;color:var(--pedra);padding:0 2px;font-variant-numeric:tabular-nums}
+.shctl .more{font-size:20px;line-height:1;margin-left:auto}
+@media (max-width:380px){.shctl{gap:4px}.shctl .pill button{min-width:32px;padding:0 6px}.shctl .keybox,.shctl #capo{min-width:42px}.shctl .zl{min-width:36px}}
+.shead #nt .note,.shead #nt .tagrow{padding-left:8px}
+@media (max-height:520px){.shead #nt{display:none}.shctl{padding-top:4px}.shctl .pill{height:36px}.shctl .pill button{height:34px}}
+
+/* ====== avaliação, sugestões e privacidade ====== */
+.flag.aval{background:var(--ambar-claro);color:var(--ambar);border-color:transparent}
+.flag.sh,.flag.vis{background:var(--superficie2);color:var(--pedra);border-color:transparent}
+.aval-bar{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;margin:2px 8px 6px;padding:8px 12px;border-radius:12px;background:var(--ambar-claro);color:var(--tinta);font-size:14px;line-height:1.35}
+.aval-bar b{color:var(--ambar)}
+.aval-bar .acts{display:flex;gap:8px;margin-left:auto}
+.aval-bar .btn{padding:6px 14px;min-height:36px}
+.vis-line{display:flex;align-items:center;gap:6px;margin:-4px 0 10px}
+.vis-line svg{width:16px;height:16px;flex:none;stroke:currentColor;fill:none;stroke-width:2}
+.mi.vis-opt.on{background:var(--superficie2)}
+.mi.vis-opt .mi-go svg{width:20px;height:20px;stroke:var(--marca);fill:none;stroke-width:2.4}
+.mi.vis-opt:disabled{opacity:.55;cursor:not-allowed}
+.items .nm.gone{color:var(--pedra);font-style:italic}
+.pill.adm{background:var(--marca);color:#fff}
+.sugd{list-style:none;padding:0;margin:4px 0 0;display:grid;gap:8px;font-size:14px}
+.sugd s{color:var(--pedra)}
+.diff{margin-top:6px;max-height:40dvh;overflow:auto;border:1px solid var(--linha);border-radius:10px;font-family:ui-monospace,Consolas,monospace;font-size:12.5px}
+.diff .dl{display:grid;grid-template-columns:34px 1fr;border-bottom:1px solid var(--linha)}
+.diff .dn{grid-row:span 2;color:var(--pedra);padding:3px 6px;text-align:right}
+.diff del,.diff ins{white-space:pre;overflow-x:auto;padding:2px 6px;text-decoration:none}
+.diff del{background:rgba(200,60,60,.10)}.diff ins{background:rgba(40,150,80,.12)}

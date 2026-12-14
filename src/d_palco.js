@@ -51,6 +51,7 @@ function viewStage(sid,start){
     $('#sp').disabled=i===0;$('#sn').disabled=i===sl.items.length-1;
     layout();wrap.scrollTop=0;
   };
+  const unwatch=watchSize($('#stg'),()=>layout());
   const shd=$('#shd');let lastY=0;
   wrap.addEventListener('scroll',()=>{const y=wrap.scrollTop;if(y<12)shd.classList.remove('hid');else if(y>lastY+4||(y>60&&y>lastY))shd.classList.add('hid');lastY=y},{passive:true});
   const layout=()=>{shd.classList.remove('hid');wrap.style.paddingTop=(shd.offsetHeight+8)+'px';wrap.scrollTop=0;const cs=getComputedStyle(wrap);const w=wrap.clientWidth-parseFloat(cs.paddingLeft)-parseFloat(cs.paddingRight),h=wrap.clientHeight-parseFloat(cs.paddingTop)-parseFloat(cs.paddingBottom);
@@ -79,7 +80,7 @@ function viewStage(sid,start){
   const vis=()=>{if(document.visibilityState==='visible')keepAwake(true)};
   document.addEventListener('keydown',key);window.addEventListener('resize',rs);vv&&vv.addEventListener('resize',rs);document.addEventListener('visibilitychange',vis);keepAwake(true);
   try{document.documentElement.requestFullscreen&&document.documentElement.requestFullscreen().catch(()=>{})}catch(e){}
-  cleanup=()=>{document.removeEventListener('keydown',key);window.removeEventListener('resize',rs);vv&&vv.removeEventListener('resize',rs);document.removeEventListener('visibilitychange',vis);keepAwake(false);try{document.fullscreenElement&&document.exitFullscreen()}catch(e){}};
+  cleanup=()=>{unwatch();document.removeEventListener('keydown',key);window.removeEventListener('resize',rs);vv&&vv.removeEventListener('resize',rs);document.removeEventListener('visibilitychange',vis);keepAwake(false);try{document.fullscreenElement&&document.exitFullscreen()}catch(e){}};
   load();
 }
 
