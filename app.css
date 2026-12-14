@@ -633,3 +633,24 @@ html[data-tema=escuro] .h-logo.cla{display:none}html[data-tema=escuro] .h-logo.e
 .diff .dn{grid-row:span 2;color:var(--pedra);padding:3px 6px;text-align:right}
 .diff del,.diff ins{white-space:pre;overflow-x:auto;padding:2px 6px;text-decoration:none}
 .diff del{background:rgba(200,60,60,.10)}.diff ins{background:rgba(40,150,80,.12)}
+
+/* ====== busca ao digitar (início), pessoas, master e prévia da sugestão ====== */
+.h-res{display:none;width:min(560px,100%);margin:-6px auto 14px;background:var(--superficie);border:1px solid var(--linha);border-radius:14px;overflow:hidden;box-shadow:0 8px 24px rgba(20,30,50,.10);text-align:left}
+.h-res.on{display:block}
+.h-res a{display:flex;flex-direction:column;gap:1px;padding:10px 14px;border-bottom:1px solid var(--linha);color:var(--tinta);text-decoration:none}
+.h-res a:last-child{border-bottom:0}
+.h-res a:hover,.h-res a:focus-visible{background:var(--superficie2);outline:none}
+.h-res small{color:var(--pedra);font-size:13px}
+.h-res a.more{color:var(--marca);font-weight:700;flex-direction:row}
+.h-res .none{margin:0;padding:12px 14px;color:var(--pedra)}
+.usearch{margin:6px 0 10px}
+h3.grp small{font-size:13px;font-weight:600;color:var(--pedra);margin-left:6px}
+.pill.mst{background:var(--ambar);color:#fff}
+.rolesel select{height:38px;border-radius:10px;border:1px solid var(--linha);background:var(--superficie);color:var(--tinta);font:inherit;font-weight:700;padding:0 10px;cursor:pointer}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+.sheetbox.wide{max-width:min(920px,96vw)}
+.segs{margin:6px 0 10px}
+.prevwrap{border:1px solid var(--linha);border-radius:12px;overflow:hidden}
+.prevhd{display:flex;flex-wrap:wrap;align-items:baseline;gap:6px 10px;padding:8px 12px;background:var(--superficie2)}
+.prevhd small{color:var(--pedra);width:100%}
+.sheet.prev{max-height:56dvh;overflow:auto!important;padding:10px 14px;font-size:16px;column-count:1}

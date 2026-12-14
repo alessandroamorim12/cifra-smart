@@ -73,11 +73,17 @@ function sugDiff(s,g){
 }
 function openSuggestion(g,after){
   const s=byId.get(g.sid);if(!s){toast('A música desta sugestão não existe mais');return}
-  openModal(mHead('Sugestão de correção',s.t+(g.byName?', por '+g.byName:''))+sugDiff(s,g)+
+  const d=g.data;const n=Object.assign({},s,{t:d.titulo||s.t,a:d.artista||'',k:d.tom||'',intro:d.intro||'',note:d.nota||'',raw:d.cifra||s.raw,tags:d.rotulos||[],c:d.categoria||null});
+  const sheet=x=>'<div class="prevwrap"><div class="prevhd"><b>'+esc(x.t)+'</b>'+(x.k?' <span class="pill">Tom '+esc(x.k)+'</span>':'')+(x.a?'<small>'+esc(x.a)+'</small>':'')+'</div><div class="sheet scroll prev">'+songHTML(x,0,0)+'</div></div>';
+  openModal(mHead('Sugestão de correção',s.t+(g.byName?', enviada por '+g.byName:''))+
+    '<div class="chips segs" role="tablist"><button class="chip on" data-tab="nova" role="tab">Como vai ficar</button><button class="chip" data-tab="atual" role="tab">Versão atual</button><button class="chip" data-tab="dif" role="tab">O que mudou</button></div>'+
+    '<div id="sgv"></div>'+
     '<div class="btns" style="margin-top:12px"><button class="btn gold" id="sg-ok">Aplicar sugestão</button><button class="btn ghost danger" id="sg-no">Descartar</button></div>',
   m=>{
-    $('#sg-ok',m).onclick=async()=>{try{const d=g.data;const n=Object.assign({},s,{t:d.titulo||s.t,a:d.artista||'',k:d.tom||'',intro:d.intro||'',note:d.nota||'',raw:d.cifra||s.raw,tags:d.rotulos||[],c:d.categoria||null});
-      await be.saveSongs([n]);await be.dropSuggestion(g.id);n.upd=new Date().toISOString();mergeSongs([n]);closeModal();toast('Sugestão aplicada');after&&after()}catch(e){toast(errMsg(e))}};
+    const show=t=>{$$('[data-tab]',m).forEach(b=>b.classList.toggle('on',b.dataset.tab===t));$('#sgv',m).innerHTML=t==='nova'?sheet(n):t==='atual'?sheet(s):sugDiff(s,g)};
+    $$('[data-tab]',m).forEach(b=>b.onclick=()=>show(b.dataset.tab));show('nova');
+    m.querySelector('.box,.sheetbox,.modal-box')&&m.querySelector('.box,.sheetbox,.modal-box').classList.add('wide');
+    $('#sg-ok',m).onclick=async()=>{try{await be.saveSongs([n]);await be.dropSuggestion(g.id);n.upd=new Date().toISOString();mergeSongs([n]);closeModal();toast('Sugestão aplicada');after&&after()}catch(e){toast(errMsg(e))}};
     $('#sg-no',m).onclick=async()=>{try{await be.dropSuggestion(g.id);closeModal();toast('Sugestão descartada');after&&after()}catch(e){toast(errMsg(e))}};
   });
 }

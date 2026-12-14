@@ -110,7 +110,8 @@ async function viewAdmin(){
   view.innerHTML='<div class="page-pad"><h2 class="view">Administração</h2><div class="adm-top"><a class="btn gold" href="#/enviar">Enviar músicas</a><button class="btn" id="anm">Nova música</button><a class="btn" href="#/r/importar">Importar repertório</a></div>'+
     '<h3 class="grp">Músicas em avaliação</h3><div id="aq" class="users"><p class="hint">Carregando…</p></div>'+
     '<h3 class="grp">Sugestões de correção</h3><div id="as" class="users"><p class="hint">Carregando…</p></div>'+
-    '<h3 class="grp">Pessoas</h3><p class="hint">Quem cria conta já entra como <b>colaborador</b>: envia e edita músicas (que passam pela avaliação) e monta e compartilha repertórios. <b>Administradores</b> validam músicas, aplicam sugestões e nomeiam outros administradores.</p><div id="us" class="users"><p class="hint">Carregando…</p></div>'+
+    '<h3 class="grp">Pessoas <small id="ucount"></small></h3><p class="hint">Quem cria conta já entra como <b>colaborador</b>: envia músicas e sugere correções (que passam pela avaliação) e monta e compartilha repertórios. <b>Administradores</b> validam músicas e aplicam sugestões. Só o <b>Administrador Master</b> muda o perfil das pessoas.</p>'+
+    '<div class="search usearch"><input id="uq" type="search" placeholder="Buscar pessoa por nome ou e-mail" aria-label="Buscar pessoa" autocomplete="off"></div><div id="us" class="users"><p class="hint">Carregando…</p></div>'+
     '<h3 class="grp">Acervo</h3><p class="hint">'+SONGS.filter(s=>!pendingSong(s)).length+' músicas validadas na nuvem. Para carregar o acervo inicial, escolha o arquivo <b>acervo-inicial.json</b> da pasta do projeto. Músicas que já existem não são sobrescritas.</p>'+
     '<div class="btns"><label class="btn gold">Importar acervo (.json)<input type="file" id="ia" accept=".json,application/json" hidden></label><button class="btn ghost" id="ea">Exportar cópia de segurança</button></div><div id="ip"></div></div>';
   $('#ia').onchange=e=>importAcervo(e.target.files[0]);
@@ -130,16 +131,29 @@ async function viewAdmin(){
     $('#as').innerHTML=sugs.length?sugs.map(g=>{const s=byId.get(g.sid);return'<div class="u" data-g="'+g.id+'"><div><b>'+esc(s?s.t:g.sid)+'</b><div class="e">'+esc([g.byName||nm(g.by),new Date(g.at).toLocaleDateString('pt-BR')].filter(Boolean).join(' | '))+'</div></div><div class="acts"><button class="btn gold" data-s="ver">Ver e decidir</button></div></div>'}).join(''):'<p class="hint">Nenhuma sugestão pendente.</p>';
     $$('#as [data-g]').forEach(el=>{const g=sugs.find(x=>x.id===el.dataset.g);$('[data-s]',el).onclick=()=>openSuggestion(g,()=>{sugs=sugs.filter(x=>x!==g);drawSugs()})});
   };
+  let uq='';
   const draw=()=>{
-    const act=list.filter(p=>p.status!=='bloqueado'),blk=list.filter(p=>p.status==='bloqueado');
-    const row=(p,acts)=>'<div class="u" data-id="'+p.id+'"><div><b>'+esc(p.nome||'(sem nome)')+'</b> <span class="pill'+(p.papel==='admin'?' adm':'')+'">'+(PAPEL[p.papel]||p.papel)+'</span><div class="e">'+esc(p.email||'')+'</div></div><div class="acts">'+acts+'</div></div>';
-    $('#us').innerHTML=act.map(p=>row(p,p.id===PERFIL.id?'<span class="hint" style="margin:0">você</span>':(p.papel==='admin'?'<button class="btn" data-pp="colaborador">Tirar de administrador</button>':'<button class="btn" data-pp="admin">Tornar administrador</button>')+'<button class="btn ghost danger" data-st="bloqueado">Bloquear</button>')).join('')+
-      (blk.length?'<p class="hint" style="margin-top:16px"><b>Bloqueados</b> (só consultam, como visitantes)</p>'+blk.map(p=>row(p,'<button class="btn" data-st="aprovado">Reativar</button>')).join(''):'');
-    $$('#us .u').forEach(el=>{const id=el.dataset.id;const up=async patch=>{try{await be.updatePerfil(id,patch);Object.assign(list.find(x=>x.id===id),patch);draw();toast('Atualizado')}catch(e){toast(errMsg(e))}};
+    const ws=norm(uq).split(/\s+/).filter(Boolean);
+    const vis=list.filter(p=>ws.every(w=>norm((p.nome||'')+' '+(p.email||'')+' '+(PAPEL[p.papel]||'')).includes(w)));
+    const act=vis.filter(p=>p.status!=='bloqueado'),blk=vis.filter(p=>p.status==='bloqueado');
+    const ord={master:0,admin:1,colaborador:2};act.sort((x,y)=>(ord[x.papel]??3)-(ord[y.papel]??3)||(x.nome||x.email||'').localeCompare(y.nome||y.email||''));
+    const roleSel=p=>'<label class="rolesel"><span class="sr">Perfil de '+esc(p.nome||p.email)+'</span><select data-role>'+['colaborador','admin','master'].map(r=>'<option value="'+r+'"'+(p.papel===r?' selected':'')+'>'+PAPEL[r]+'</option>').join('')+'</select></label>';
+    const canBlock=p=>p.id!==PERFIL.id&&(isMaster()||p.papel==='colaborador');
+    const row=(p,acts)=>'<div class="u" data-id="'+p.id+'"><div><b>'+esc(p.nome||'(sem nome)')+'</b> <span class="pill'+(p.papel==='master'?' mst':p.papel==='admin'?' adm':'')+'">'+(PAPEL[p.papel]||p.papel)+'</span><div class="e">'+esc(p.email||'')+'</div></div><div class="acts">'+acts+'</div></div>';
+    $('#us').innerHTML=(vis.length?'':'<p class="hint">Ninguém encontrado com “'+esc(uq)+'”.</p>')+
+      act.map(p=>row(p,p.id===PERFIL.id?'<span class="hint" style="margin:0">você</span>':(isMaster()?roleSel(p):'')+(canBlock(p)?'<button class="btn ghost danger" data-st="bloqueado">Bloquear</button>':''))).join('')+
+      (blk.length?'<p class="hint" style="margin-top:16px"><b>Bloqueados</b> (só consultam, como visitantes)</p>'+blk.map(p=>row(p,canBlock(p)?'<button class="btn" data-st="aprovado">Reativar</button>':'')).join(''):'');
+    $('#ucount').textContent=uq?vis.length+' de '+list.length:list.length+' pessoa'+(list.length===1?'':'s');
+    $$('#us .u').forEach(el=>{const id=el.dataset.id;const p=list.find(x=>x.id===id);
+      const up=async patch=>{try{await be.updatePerfil(id,patch);Object.assign(p,patch);draw();toast('Atualizado')}catch(e){toast(errMsg(e));draw()}};
       $$('[data-st]',el).forEach(b=>b.onclick=()=>up({status:b.dataset.st}));
-      $$('[data-pp]',el).forEach(b=>b.onclick=()=>{const p=list.find(x=>x.id===id);if(b.dataset.pp==='admin')askConfirm('Tornar '+(p.nome||p.email)+' administrador? Poderá validar e apagar músicas e nomear outros administradores.',()=>up({papel:'admin'}));else up({papel:'colaborador'})});
+      const sel=$('[data-role]',el);if(sel)sel.onchange=()=>{const r=sel.value,quem=p.nome||p.email;
+        const msg=r==='master'?'Tornar '+quem+' Administrador Master? Poderá mudar o perfil de todos, inclusive o seu.':r==='admin'?(p.papel==='master'?'Revogar o Master de '+quem+'? Continua como administrador, validando músicas.':'Tornar '+quem+' administrador? Poderá validar e recusar músicas e aplicar sugestões.'):'Revogar a administração de '+quem+'? Volta a ser colaborador.';
+        askConfirm(msg,()=>up({papel:r}),r==='colaborador'||(r==='admin'&&p.papel==='master')?'Revogar':'Confirmar');
+        const m=$('#modal');const ob=new MutationObserver(()=>{if(m.hidden){ob.disconnect();sel.value=p.papel}});ob.observe(m,{attributes:true,attributeFilter:['hidden']})};
     });
   };
+  $('#uq').oninput=e=>{uq=e.target.value;draw()};
   drawQueue();
   try{list=await be.perfis();list.forEach(p=>PERFIS_CACHE[p.id]=p.nome||p.email||'');store.set('perfisNomes',PERFIS_CACHE);draw();drawQueue()}catch(e){$('#us').innerHTML='<p class="msg err">'+esc(errMsg(e))+'</p>'}
   try{sugs=await be.suggestions();drawSugs()}catch(e){$('#as').innerHTML='<p class="msg err">'+esc(errMsg(e))+'</p>'}

@@ -48,9 +48,10 @@ refreshSongs();
 const savePrefs=()=>store.set('prefs',prefs);
 /* perfis: visitante (sem senha) consulta; colaborador (com senha) envia, edita e monta repertórios; administrador valida */
 const logged=()=>!!PERFIL&&PERFIL.status==='aprovado';
-const isAdmin=()=>logged()&&PERFIL.papel==='admin';
+const isAdmin=()=>logged()&&(PERFIL.papel==='admin'||PERFIL.papel==='master');
+const isMaster=()=>logged()&&PERFIL.papel==='master';
 const canEdit=()=>logged();
-const PAPEL={colaborador:'Colaborador',admin:'Administrador',musico:'Colaborador',editor:'Colaborador'};
+const PAPEL={colaborador:'Colaborador',admin:'Administrador',master:'Administrador Master',musico:'Colaborador',editor:'Colaborador'};
 /* repertório: o dono e quem recebeu o link (com conta) editam; visitante com link só vê */
 const isOwnerSet=sl=>!sl.shared&&(!sl.owner||(!!PERFIL&&sl.owner===PERFIL.id));
 const isMemberSet=sl=>!sl.shared&&!!sl.owner&&!!PERFIL&&sl.owner!==PERFIL.id;

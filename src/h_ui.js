@@ -48,7 +48,7 @@ function viewHome(){
     '<img class="h-logo cla" src="'+IMG.logo+'" alt="" width="150" height="132">'+
     '<div class="h-logo esc" aria-hidden="true"><img src="assets/marca/icone-512.png" alt="" width="112" height="112"><img src="assets/marca/wordmark-escuro-72.webp" alt="" width="222" height="36"></div>'+
     '<h1 class="h-name">Cifra <span>Smart</span></h1>'+
-    '<form class="h-search" role="search"><span class="h-sic">'+IC.search+'</span><input id="hq" type="search" enterkeyhint="search" placeholder="Buscar música, trecho da letra ou artista" aria-label="Buscar música"><button class="btn gold" type="submit">Buscar</button></form>'+
+    '<form class="h-search" role="search"><span class="h-sic">'+IC.search+'</span><input id="hq" type="search" enterkeyhint="search" placeholder="Buscar música, trecho da letra ou artista" aria-label="Buscar música"><button class="btn gold" type="submit">Buscar</button></form><div class="h-res" id="hres" role="listbox" aria-label="Resultados da busca"></div>'+
     '<nav class="h-tiles" aria-label="Menu principal">'+
       tile('#/biblioteca','note','Biblioteca',SONGS.length+' músicas')+
       tile('#/missa','cross','Missa',nM+' músicas por parte')+
@@ -58,6 +58,15 @@ function viewHome(){
       (nOff?tile('#/offline','cloud','Off-line',nOff+' repertório'+(nOff>1?'s':'')+' baixado'+(nOff>1?'s':''),'wide'):'')+
     '</nav></div>';
   $('.h-search').onsubmit=e=>{e.preventDefault();libState.q=$('#hq').value.trim();location.hash='#/biblioteca'};
+  /* resultados enquanto digita */
+  const res=$('#hres');
+  $('#hq').oninput=e=>{const q=e.target.value.trim();if(!q){res.innerHTML='';res.classList.remove('on');return}
+    const ws=norm(q).split(/\s+/).filter(Boolean);const all=SONGS.filter(s=>ws.every(w=>searchIndex(s).includes(w)));
+    const ti=s=>ws.every(w=>norm(s.t).includes(w))?0:1;all.sort((a,b)=>ti(a)-ti(b)||a.t.localeCompare(b.t,'pt'));
+    res.classList.add('on');
+    res.innerHTML=all.length?all.slice(0,8).map(s=>'<a role="option" href="#/m/'+encodeURIComponent(s.id)+'"><b>'+esc(s.t)+'</b><small>'+esc([s.a,s.k?'Tom '+s.k:''].filter(Boolean).join(' | '))+'</small></a>').join('')+
+      (all.length>8?'<a class="more" href="#/biblioteca" data-all>Ver as '+all.length+' músicas na Biblioteca</a>':''):'<p class="none">Nenhuma música com “'+esc(q)+'”.</p>';
+    const m=$('[data-all]',res);if(m)m.onclick=()=>{libState.q=q}};
 }
 
 /* ====================== zoom da lista da Biblioteca ====================== */

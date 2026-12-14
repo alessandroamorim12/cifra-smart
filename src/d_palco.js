@@ -129,7 +129,7 @@ function viewTuner(){
 
 /* ====================== modal ====================== */
 function openModal(html,mount){const m=$('#modal');m.innerHTML='<div class="sheetbox" role="dialog" aria-modal="true"><span class="grab" aria-hidden="true"></span><button class="mclose" type="button" aria-label="Fechar">'+IC.close+'</button>'+html+'</div>';$('.mclose',m).onclick=closeModal;m.hidden=false;m.onclick=e=>{if(e.target===m)closeModal()};mount&&mount(m);const f=$('input,select,textarea,button',m);f&&f.focus&&f.focus({preventScroll:true})}
-function askConfirm(msg,yes,label='Excluir'){openModal('<h3>Confirmar</h3><p>'+esc(msg)+'</p><div class="btns"><button class="btn gold" id="cy">'+esc(label)+'</button><button class="btn ghost" id="cn">Cancelar</button></div>',()=>{$('#cn').onclick=closeModal;$('#cy').onclick=()=>{closeModal();yes()}})}
+function askConfirm(msg,yes,label){label=label||(String(msg).match(/^(Excluir|Recusar|Apagar tudo|Parar de compartilhar)/)||[])[1]||'Confirmar';openModal('<h3>Confirmar</h3><p>'+esc(msg)+'</p><div class="btns"><button class="btn gold" id="cy">'+esc(label)+'</button><button class="btn ghost" id="cn">Cancelar</button></div>',()=>{$('#cn').onclick=closeModal;$('#cy').onclick=()=>{closeModal();yes()}})}
 function closeModal(){const m=$('#modal');if(!m.hidden){m.hidden=true;m.innerHTML=''}}
 
 /* ====================== Word para o data show ====================== */
