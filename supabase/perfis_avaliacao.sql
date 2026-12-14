@@ -136,38 +136,86 @@ end $f$;
 revoke all on function public.cs_rejeitar_musica(text) from public, anon;
 grant execute on function public.cs_rejeitar_musica(text) to authenticated;
 
--- ===== repertórios: público | link (não listado) | privado =====
-alter table public.cs_repertorios add column if not exists visibilidade text not null default 'publico';
+-- ===== repertórios: só o dono e quem recebeu o link veem; quem recebeu (com conta) também edita =====
 alter table public.cs_repertorios add column if not exists token text default substr(replace(gen_random_uuid()::text,'-',''),1,16);
 update public.cs_repertorios set token = substr(replace(gen_random_uuid()::text,'-',''),1,16) where token is null;
 alter table public.cs_repertorios alter column token set not null;
 create unique index if not exists cs_repertorios_token_idx on public.cs_repertorios(token);
-alter table public.cs_repertorios drop constraint if exists cs_repertorios_vis_check;
-alter table public.cs_repertorios add constraint cs_repertorios_vis_check check (visibilidade in ('publico','link','privado'));
 
+create table if not exists public.cs_rep_membros (
+  repertorio_id text not null references public.cs_repertorios(id) on delete cascade,
+  usuario_id uuid not null references auth.users(id) on delete cascade,
+  criado_em timestamptz not null default now(),
+  primary key (repertorio_id, usuario_id)
+);
+create index if not exists cs_rep_membros_usuario_idx on public.cs_rep_membros(usuario_id);
+alter table public.cs_rep_membros enable row level security;
+
+create or replace function public.cs_membro(p_rep text) returns boolean language sql stable security definer set search_path to 'public' as $f$
+  select exists(select 1 from public.cs_rep_membros where repertorio_id = p_rep and usuario_id = auth.uid())
+$f$;
+create or replace function public.cs_dono(p_rep text) returns boolean language sql stable security definer set search_path to 'public' as $f$
+  select exists(select 1 from public.cs_repertorios where id = p_rep and criado_por = auth.uid())
+$f$;
+
+drop policy if exists cs_memb_ver on public.cs_rep_membros;
+drop policy if exists cs_memb_sair on public.cs_rep_membros;
+create policy cs_memb_ver on public.cs_rep_membros for select to authenticated using (usuario_id = (select auth.uid()) or public.cs_dono(repertorio_id));
+create policy cs_memb_sair on public.cs_rep_membros for delete to authenticated using (usuario_id = (select auth.uid()) or public.cs_dono(repertorio_id));
+
+-- quem não é o dono edita as músicas do repertório, mas não troca dono, link nem exclui
 create or replace function public.cs_repertorio_guarda() returns trigger language plpgsql set search_path to 'public' as $f$
 begin
-  if not public.cs_admin() and new.visibilidade='publico' and (tg_op='INSERT' or old.visibilidade<>'publico') then new.visibilidade:='link'; end if;
-  if tg_op='UPDATE' and not public.cs_admin() then new.criado_por:=old.criado_por; end if;
+  if old.criado_por is distinct from auth.uid() then
+    new.criado_por := old.criado_por; new.token := old.token; new.excluido := old.excluido;
+  end if;
   return new;
 end $f$;
 drop trigger if exists cs_repertorios_guarda on public.cs_repertorios;
-create trigger cs_repertorios_guarda before insert or update on public.cs_repertorios for each row execute function public.cs_repertorio_guarda();
+create trigger cs_repertorios_guarda before update on public.cs_repertorios for each row execute function public.cs_repertorio_guarda();
 
 drop policy if exists cs_rep_ver on public.cs_repertorios;
 drop policy if exists cs_rep_ver_publico on public.cs_repertorios;
 drop policy if exists cs_rep_editar on public.cs_repertorios;
-create policy cs_rep_ver_publico on public.cs_repertorios for select to anon, authenticated using (not excluido and visibilidade='publico');
-create policy cs_rep_ver_meus on public.cs_repertorios for select to authenticated using (criado_por = (select auth.uid()) or (select public.cs_admin()));
+drop policy if exists cs_rep_apagar on public.cs_repertorios;
+create policy cs_rep_ver on public.cs_repertorios for select to authenticated using (criado_por = (select auth.uid()) or public.cs_membro(id));
 create policy cs_rep_editar on public.cs_repertorios for update to authenticated
-  using ((select public.cs_aprovado()) and (criado_por = (select auth.uid()) or (select public.cs_admin())))
-  with check ((select public.cs_aprovado()) and (criado_por = (select auth.uid()) or (select public.cs_admin())));
+  using ((select public.cs_aprovado()) and (criado_por = (select auth.uid()) or public.cs_membro(id)))
+  with check ((select public.cs_aprovado()) and (criado_por = (select auth.uid()) or public.cs_membro(id)));
+create policy cs_rep_apagar on public.cs_repertorios for delete to authenticated using (criado_por = (select auth.uid()));
 
--- abrir repertório compartilhado por link (sem login); traz também as músicas dele
-create or replace function public.cs_repertorio_link(p_token text) returns jsonb language sql stable security definer set search_path to 'public' as $f$
-  select jsonb_build_object('rep', to_jsonb(r) - 'criado_por', 'musicas',
+-- abrir pelo link: qualquer um vê; quem está com conta vira participante (passa a ver e editar em qualquer aparelho)
+create or replace function public.cs_repertorio_link(p_token text) returns jsonb language plpgsql security definer set search_path to 'public' as $f$
+declare r public.cs_repertorios; dono text;
+begin
+  select * into r from public.cs_repertorios where token = p_token and not excluido;
+  if not found then return null; end if;
+  if auth.uid() is not null and r.criado_por is distinct from auth.uid() and public.cs_aprovado() then
+    insert into public.cs_rep_membros(repertorio_id, usuario_id) values (r.id, auth.uid()) on conflict do nothing;
+  end if;
+  select coalesce(nullif(nome,''), split_part(email,'@',1)) into dono from public.cs_perfis where id = r.criado_por;
+  return jsonb_build_object('rep', to_jsonb(r), 'dono', dono, 'musicas',
     coalesce((select jsonb_agg(to_jsonb(m) - 'criado_por' - 'avaliado_por') from public.cs_musicas m
-              where not m.excluido and m.status='aprovada' and m.id in (select e->>'sid' from jsonb_array_elements(r.itens) e)), '[]'::jsonb))
-  from public.cs_repertorios r where r.token = p_token and not r.excluido and r.visibilidade in ('publico','link')
-$f$;
+              where not m.excluido and m.status='aprovada' and m.id in (select e->>'sid' from jsonb_array_elements(r.itens) e)), '[]'::jsonb));
+end $f$;
 grant execute on function public.cs_repertorio_link(text) to anon, authenticated;
+
+-- nomes dos donos dos repertórios que a pessoa vê
+create or replace function public.cs_donos_repertorios() returns table(id uuid, nome text) language sql stable security definer set search_path to 'public' as $f$
+  select p.id, coalesce(nullif(p.nome,''), split_part(p.email,'@',1)) from public.cs_perfis p
+  where p.id in (select r.criado_por from public.cs_repertorios r join public.cs_rep_membros m on m.repertorio_id = r.id where m.usuario_id = auth.uid())
+$f$;
+revoke all on function public.cs_donos_repertorios() from public, anon;
+grant execute on function public.cs_donos_repertorios() to authenticated;
+
+-- parar de compartilhar: link novo e ninguém mais além do dono
+create or replace function public.cs_parar_compartilhar(p_rep text) returns text language plpgsql security definer set search_path to 'public' as $f$
+declare t text := substr(replace(gen_random_uuid()::text,'-',''),1,16);
+begin
+  if not public.cs_dono(p_rep) then raise exception 'Só quem criou o repertório pode parar de compartilhar.'; end if;
+  update public.cs_repertorios set token = t where id = p_rep;
+  delete from public.cs_rep_membros where repertorio_id = p_rep;
+  return t;
+end $f$;
+revoke all on function public.cs_parar_compartilhar(text) from public, anon;
+grant execute on function public.cs_parar_compartilhar(text) to authenticated;

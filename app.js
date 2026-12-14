@@ -52,7 +52,10 @@ const logged=()=>!!PERFIL&&PERFIL.status==='aprovado';
 const isAdmin=()=>logged()&&PERFIL.papel==='admin';
 const canEdit=()=>logged();
 const PAPEL={colaborador:'Colaborador',admin:'Administrador',musico:'Colaborador',editor:'Colaborador'};
-const canEditSet=sl=>logged()&&!sl.shared&&(sl.owner===PERFIL.id||!sl.owner||isAdmin());
+/* repertório: o dono e quem recebeu o link (com conta) editam; visitante com link só vê */
+const isOwnerSet=sl=>!sl.shared&&(!sl.owner||(!!PERFIL&&sl.owner===PERFIL.id));
+const isMemberSet=sl=>!sl.shared&&!!sl.owner&&!!PERFIL&&sl.owner!==PERFIL.id;
+const canEditSet=sl=>logged()&&!sl.shared;
 /* edição direta: administrador, música nova, ou música própria ainda em avaliação; o resto vira sugestão */
 const editsDirect=s=>isAdmin()||!!s.isNew||(s.st==='avaliacao'&&!!PERFIL&&s.by===PERFIL.id);
 const pendingSong=s=>!!s&&s.st==='avaliacao';
@@ -65,8 +68,8 @@ const sortTags=a=>a.slice().sort((x,y)=>tagOrder(x)-tagOrder(y)||x.localeCompare
 /* ====================== banco (Supabase) ====================== */
 const toSong=r=>({id:r.id,t:r.titulo,a:r.artista||'',k:r.tom||'',intro:r.intro||'',note:r.nota||'',raw:r.cifra||[],tags:r.rotulos||[],c:r.categoria||null,review:r.revisar||[],src:r.origem||'',rev:r.rev,upd:r.atualizado_em,del:!!r.excluido,st:r.status||'aprovada',by:r.criado_por||null});
 const toRow=s=>({id:s.id,titulo:s.t,artista:s.a||'',tom:s.k||'',intro:s.intro||'',nota:s.note||'',cifra:s.raw||[],rotulos:s.tags||[],categoria:s.c||null,revisar:s.review||[],origem:s.src||null,excluido:!!s.del});
-const toSet=r=>({id:r.id,name:r.nome,date:r.data,type:r.tipo,items:r.itens||[],owner:r.criado_por,upd:r.atualizado_em,del:!!r.excluido,vis:r.visibilidade||'publico',token:r.token||null});
-const fromSet=s=>Object.assign({id:s.id,nome:s.name,data:s.date||null,tipo:s.type||null,itens:s.items||[],excluido:!!s.del},s.vis?{visibilidade:s.vis}:{});
+const toSet=r=>({id:r.id,name:r.nome,date:r.data,type:r.tipo,items:r.itens||[],owner:r.criado_por,upd:r.atualizado_em,del:!!r.excluido,token:r.token||null});
+const fromSet=s=>({id:s.id,nome:s.name,data:s.date||null,tipo:s.type||null,itens:s.items||[],excluido:!!s.del});
 const SUG_FIELDS=['titulo','artista','tom','intro','nota','cifra','rotulos','categoria'];
 const toSug=r=>({id:r.id,sid:r.musica_id,data:r.dados||{},by:r.autor,byName:r.autor_nome||'',at:r.criado_em});
 function makeBackend(){
@@ -88,7 +91,7 @@ function makeBackend(){
     async songs(since){let all=[];for(let from=0;;from+=1000){let q=sb.from('cs_musicas').select('*').order('id').range(from,from+999);if(since)q=q.gt('atualizado_em',since);const d=ok(await q);all=all.concat(d);if(d.length<1000)break}return all.map(toSong)},
     async saveSongs(list,ignore){const uidv=PERFIL&&PERFIL.id;for(let i=0;i<list.length;i+=100){const rows=list.slice(i,i+100).map(s=>Object.assign(toRow(s),s.isNew?{criado_por:uidv}:{}));ok(await sb.from('cs_musicas').upsert(rows,ignore?{onConflict:'id',ignoreDuplicates:true}:{onConflict:'id'}))}},
     async sets(){return ok(await sb.from('cs_repertorios').select('*').eq('excluido',false)).map(toSet)},
-    async saveSet(s,ignore){const row=fromSet(s);if(!s.owner)row.criado_por=PERFIL&&PERFIL.id;else row.criado_por=s.owner;ok(await sb.from('cs_repertorios').upsert(row,ignore?{onConflict:'id',ignoreDuplicates:true}:{onConflict:'id'}))},
+    async saveSet(s,ignore){if(isMemberSet(s)){const row=fromSet(s);delete row.id;delete row.excluido;ok(await sb.from('cs_repertorios').update(row).eq('id',s.id));return}const row=fromSet(s);if(!s.owner)row.criado_por=PERFIL&&PERFIL.id;else row.criado_por=s.owner;ok(await sb.from('cs_repertorios').upsert(row,ignore?{onConflict:'id',ignoreDuplicates:true}:{onConflict:'id'}))},
     async tags(){return ok(await sb.from('cs_rotulos').select('*').order('ordem'))},
     async addTag(nome,grupo){const r=await sb.from('cs_rotulos').insert({nome,grupo:grupo||'outro',ordem:200});if(r.error&&!/duplicate/i.test(r.error.message))throw r.error},
     async audios(id){return ok(await sb.from('cs_audios').select('*').eq('musica_id',id).order('criado_em'))},
@@ -101,8 +104,11 @@ function makeBackend(){
     async dropSuggestion(id){ok(await sb.from('cs_sugestoes').delete().eq('id',id))},
     async approveSong(id){ok(await sb.from('cs_musicas').update({status:'aprovada'}).eq('id',id))},
     async rejectSong(id){const r=ok(await sb.rpc('cs_rejeitar_musica',{p_id:id}));try{if(r&&r.audios&&r.audios.length)await sb.storage.from(CFG.bucket).remove(r.audios)}catch(e){}return r},
-    async setByToken(t){const r=ok(await sb.rpc('cs_repertorio_link',{p_token:t}));if(!r||!r.rep)return null;return{set:toSet(r.rep),songs:(r.musicas||[]).map(toSong)}},
-    async setToken(id){const r=ok(await sb.from('cs_repertorios').select('token,visibilidade').eq('id',id).maybeSingle());return r},
+    async setByToken(t){const r=ok(await sb.rpc('cs_repertorio_link',{p_token:t}));if(!r||!r.rep)return null;return{set:Object.assign(toSet(r.rep),{ownerName:r.dono||''}),songs:(r.musicas||[]).map(toSong)}},
+    async setToken(id){const r=ok(await sb.from('cs_repertorios').select('token').eq('id',id).maybeSingle());return r&&r.token},
+    async stopSharing(id){return ok(await sb.rpc('cs_parar_compartilhar',{p_rep:id}))},
+    async leaveSet(id){ok(await sb.from('cs_rep_membros').delete().eq('repertorio_id',id).eq('usuario_id',PERFIL.id))},
+    async owners(){return ok(await sb.rpc('cs_donos_repertorios'))||[]},
     async perfis(){return ok(await sb.from('cs_perfis').select('*').order('criado_em',{ascending:false}))},
     async updatePerfil(id,patch){ok(await sb.from('cs_perfis').update(patch).eq('id',id))}
   };
@@ -132,7 +138,10 @@ async function syncAll(quiet){
     let p=null;try{if(await be.session())p=await be.perfil()}catch(e){}
     if(p&&p.status!=='sem-perfil'){PERFIL=p;store.set('perfil',p);paintAccount()}
     if(logged())for(const id of pendingSets.slice()){const sl=setlists.find(x=>x.id===id);if(sl)await pushSet(sl)}
-    const [songs,sets,tags]=await Promise.all([be.songs(songsSync),be.sets(),be.tags().catch(()=>null)]);
+    /* links abertos sem conta: ao entrar, a pessoa vira participante desses repertórios */
+    if(logged()&&sharedTokens.length){for(const t of sharedTokens.slice()){try{await be.setByToken(t);sharedTokens=sharedTokens.filter(x=>x!==t)}catch(e){}}store.set('sharedTokens',sharedTokens)}
+    if(logged())try{(await be.owners()).forEach(o=>PERFIS_CACHE[o.id]=o.nome);store.set('perfisNomes',PERFIS_CACHE)}catch(e){}
+    const [songs,sets,tags]=await Promise.all([be.songs(songsSync),logged()?be.sets():Promise.resolve([]),be.tags().catch(()=>null)]);
     if(songs.length)mergeSongs(songs);
     /* música excluída some também de quem consulta sem login (que não recebe a marca de exclusão) */
     try{const ids=await be.songIds();if(ids&&ids.length){const set=new Set(ids);const gone=cacheSongs.filter(x=>!x.del&&!set.has(x.id));if(gone.length&&gone.length<cacheSongs.length/2)mergeSongs(gone.map(x=>Object.assign({},x,{del:true})))}}catch(e){}
@@ -612,16 +621,16 @@ const fmtDate=d=>d?new Date(d+'T12:00:00').toLocaleDateString('pt-BR',{day:'2-di
 let setsState={q:'',f:'todos'};
 function viewSetlists(){
   const all=setlists.filter(s=>!s.del).sort((a,b)=>(b.date||'').localeCompare(a.date||'')||(a.name||'').localeCompare(b.name||''));
-  const nSh=all.filter(s=>s.shared).length,nM=all.filter(s=>s.type==='Missa').length,nO=all.length-nM,nOff=all.filter(s=>offlineSets[s.id]).length;
+  const nSh=all.filter(s=>s.shared||isMemberSet(s)).length,nM=all.filter(s=>s.type==='Missa').length,nO=all.length-nM,nOff=all.filter(s=>offlineSets[s.id]).length;
   view.innerHTML='<div class="page-pad"><div class="rep-head"><h2 class="view">Repertórios</h2><div class="btns"><button class="btn gold" id="nm">Montar missa</button><button class="btn" id="nw">Novo repertório</button><button class="btn ghost" id="more" aria-haspopup="dialog">Importar…</button></div></div>'+
     '<div class="search"><input id="rq" type="search" placeholder="Buscar por nome, data, tipo ou música" value="'+esc(setsState.q)+'" aria-label="Buscar repertório"></div>'+
     '<div class="chips" role="tablist">'+[['todos','Todos',all.length],['missa','Missas',nM],['outros','Outros',nO],['off','Baixados',nOff],...(nSh?[['sh','Compartilhados comigo',nSh]]:[])].map(([k,l,n])=>'<button class="chip'+(setsState.f===k?' on':'')+'" data-f="'+k+'" role="tab" aria-selected="'+(setsState.f===k)+'">'+l+' <small>'+n+'</small></button>').join('')+'</div>'+
     '<div id="rl"></div><p class="hint" style="margin-top:18px"><a href="#/offline" class="lnk">Ver o que está guardado no aparelho e liberar espaço</a></p></div>';
   const draw=()=>{
     const ws=norm(setsState.q).split(/\s+/).filter(Boolean);
-    const list=all.filter(s=>(setsState.f==='todos'||(setsState.f==='missa'&&s.type==='Missa')||(setsState.f==='outros'&&s.type!=='Missa')||(setsState.f==='off'&&offlineSets[s.id])||(setsState.f==='sh'&&s.shared))&&
+    const list=all.filter(s=>(setsState.f==='todos'||(setsState.f==='missa'&&s.type==='Missa')||(setsState.f==='outros'&&s.type!=='Missa')||(setsState.f==='off'&&offlineSets[s.id])||(setsState.f==='sh'&&(s.shared||isMemberSet(s))))&&
       (!ws.length||(()=>{const hay=norm([s.name,s.type,fmtDate(s.date),s.date,...s.items.map(it=>{const x=byId.get(it.sid);return x?x.t:''})].join(' '));return ws.every(w=>hay.includes(w))})()));
-    $('#rl').innerHTML=list.length?'<ul class="list">'+list.map(s=>'<li><a href="#/r/'+s.id+'"><span class="t">'+esc(s.name)+(offlineSets[s.id]?'<span class="flag off">off-line</span>':'')+(s.shared?'<span class="flag sh">compartilhado</span>':canEditSet(s)&&s.vis&&s.vis!=='publico'?'<span class="flag vis">'+VIS[s.vis].t.toLowerCase()+'</span>':'')+'</span><span class="a">'+esc([fmtDate(s.date),s.type,s.items.length+' música'+(s.items.length===1?'':'s')].filter(Boolean).join(', '))+'</span></a></li>').join('')+'</ul>':
+    $('#rl').innerHTML=list.length?'<ul class="list">'+list.map(s=>'<li><a href="#/r/'+s.id+'"><span class="t">'+esc(s.name)+(offlineSets[s.id]?'<span class="flag off">off-line</span>':'')+(s.shared||isMemberSet(s)?'<span class="flag sh">compartilhado</span>':'')+'</span><span class="a">'+esc([fmtDate(s.date),s.type,s.items.length+' música'+(s.items.length===1?'':'s')].filter(Boolean).join(', '))+'</span></a></li>').join('')+'</ul>':
       '<p class="empty">'+(all.length?'Nenhum repertório encontrado para esta busca.':'Nenhum repertório ainda. Monte a missa do domingo ou crie um repertório para o próximo encontro e escolha o tom e o capo de cada música.')+'</p>';
   };
   draw();
@@ -642,7 +651,7 @@ function editSetlistMeta(sl,after,onNew,presetType){
   ()=>{$('#cx').onclick=closeModal;$('#sn').focus();if($('#toimp'))$('#toimp').onclick=()=>{closeModal();location.hash='#/r/importar'};$('#ok').onclick=()=>{
     const name=$('#sn').value.trim();if(!name){$('#sn').focus();return}
     if(sl){Object.assign(sl,{name,date:$('#sd').value,type:$('#sy').value});saveSets(sl);closeModal();after&&after();return}
-    const n={id:uid(),name,date:$('#sd').value,type:$('#sy').value,items:[],owner:PERFIL&&PERFIL.id,vis:defVis()};
+    const n={id:uid(),name,date:$('#sd').value,type:$('#sy').value,items:[],owner:PERFIL&&PERFIL.id};
     if(n.type==='Missa')n.items=[];
     setlists.push(n);saveSets(n);closeModal();if(onNew){onNew(n);saveSets(n);return}location.hash='#/r/'+n.id;
   }});
@@ -669,13 +678,13 @@ function viewSetlist(id){
     $('#wd').onclick=()=>exportWord(sl);
     $('#mais').onclick=()=>openModal(mHead(sl.name,[fmtDate(sl.date),sl.type,sl.items.length+' músicas'].filter(Boolean).join(' | '))+
       mGroup([mItem('lnk','link','Compartilhar link','quem receber abre no app, sem precisar de conta'),mItem('psh','share','Compartilhar PDF','com índice, para WhatsApp ou e-mail'),mItem('off','cloud',offlineSets[sl.id]?'Atualizar cópia off-line':'Baixar para usar off-line','funciona sem internet neste aparelho'),mItem('cp','copy','Copiar repertório','cria “'+copyName(sl.name)+'”'),mItem('exp','file','Exportar arquivo (.json)','para abrir em outro aparelho')])+
-      (ed?mGroup([mItem('vis','lock','Privacidade',VIS[sl.vis||'publico'].t+': '+VIS[sl.vis||'publico'].d),mItem('del','trash','Excluir repertório','as músicas continuam na biblioteca','danger')]):'')+
-      (sl.shared?mGroup([mItem('unsh','trash','Tirar da minha lista','repertório compartilhado com você','danger')]):''),
+      (isOwnerSet(sl)&&logged()?mGroup([sl.token?mItem('stop','lock','Parar de compartilhar','gera um link novo e tira o acesso de quem recebeu'):'',mItem('del','trash','Excluir repertório','as músicas continuam na biblioteca','danger')]):'')+
+      (sl.shared||isMemberSet(sl)?mGroup([mItem('unsh','out','Sair deste repertório','deixa de aparecer na sua lista','danger')]):''),
     m=>{
       $('#psh',m).onclick=()=>{closeModal();makeSetlistPdf(sl)};
       $('#lnk',m).onclick=()=>{closeModal();shareSetLink(sl,draw)};
-      if($('#vis',m))$('#vis',m).onclick=()=>{closeModal();pickVis(sl,draw)};
-      if($('#unsh',m))$('#unsh',m).onclick=()=>{closeModal();sharedTokens=sharedTokens.filter(t=>t!==sl.token);store.set('sharedTokens',sharedTokens);setlists=setlists.filter(x=>x!==sl);store.set('sets',setlists);location.hash='#/r'};
+      if($('#stop',m))$('#stop',m).onclick=()=>{closeModal();askConfirm('Parar de compartilhar “'+sl.name+'”? O link atual deixa de funcionar e quem recebeu perde o acesso. Você pode compartilhar de novo com um link novo.',()=>stopSharing(sl,draw))};
+      if($('#unsh',m))$('#unsh',m).onclick=()=>{closeModal();leaveSet(sl)};
       $('#off',m).onclick=()=>{closeModal();downloadOffline(sl,draw)};
       $('#cp',m).onclick=()=>{closeModal();if(needLogin('copiar repertórios'))return;copySetlist(sl)};
       $('#exp',m).onclick=()=>{closeModal();exportSetlist(sl)};
@@ -734,13 +743,13 @@ function copyName(name){
   return base+' cópia';
 }
 function copySetlist(sl){
-  const n={id:uid(),name:copyName(sl.name),date:sl.date,type:sl.type,items:JSON.parse(JSON.stringify(sl.items||[])),owner:PERFIL&&PERFIL.id,vis:defVis()};
+  const n={id:uid(),name:copyName(sl.name),date:sl.date,type:sl.type,items:JSON.parse(JSON.stringify(sl.items||[])),owner:PERFIL&&PERFIL.id};
   setlists.push(n);saveSets(n);location.hash='#/r/'+n.id;toast('Cópia criada: '+n.name);
 }
 function importSetlist(f){
   if(!f)return;const r=new FileReader();r.onload=()=>{try{const d=JSON.parse(r.result);if(!d.setlist)throw 0;
     const missing=(d.songs||[]).filter(s=>!byId.has(s.id));
-    const n=Object.assign({},d.setlist,{id:uid(),owner:PERFIL&&PERFIL.id,del:false,vis:defVis(),token:null,shared:false});
+    const n=Object.assign({},d.setlist,{id:uid(),owner:PERFIL&&PERFIL.id,del:false,token:null,shared:false});
     n.items=(n.items||[]).filter(it=>byId.has(it.sid));
     setlists.push(n);saveSets(n);location.hash='#/r/'+n.id;
     toast(missing.length?'Repertório importado. '+missing.length+' música(s) não estão no acervo e ficaram de fora.':'Repertório importado');
@@ -1387,7 +1396,7 @@ function viewImportSet(){
       let sugN=0;
       if(news.length){b.textContent='Cadastrando '+news.length+' música(s)…';await saveSongEdits(news)}
       if(updates.size){b.textContent='Adicionando rótulos…';sugN=(await saveSongEdits([...updates.values()])).sugg.length}
-      const n={id:uid(),name,date:$('#id').value,type:$('#it').value,items,owner:PERFIL&&PERFIL.id,vis:defVis()};
+      const n={id:uid(),name,date:$('#id').value,type:$('#it').value,items,owner:PERFIL&&PERFIL.id};
       setlists.push(n);saveSets(n);
       toast('Repertório criado: '+items.length+' música(s)'+(news.length?', '+news.length+' nova(s) no acervo':'')+(updates.size-sugN?', '+(updates.size-sugN)+' com rótulo novo':'')+(sugN?', '+sugN+' rótulo(s) enviados para avaliação':'')+(news.length&&!isAdmin()?'. As músicas novas ficam em avaliação até um administrador validar':''));
       location.hash='#/r/'+n.id;
@@ -1679,54 +1688,50 @@ async function copyText(t){
 }
 
 /* ====================== perfis, avaliação de músicas e repertórios compartilhados ====================== */
-const VIS={
-  publico:{t:'Público',d:'todos podem ver no app',ic:'globe'},
-  link:{t:'Não listado',d:'só quem tiver o link pode ver',ic:'link'},
-  privado:{t:'Particular',d:'só você e os administradores veem',ic:'lock'}
-};
-const defVis=()=>isAdmin()?'publico':'privado';
 let PERFIS_CACHE=store.get('perfisNomes',{});
 const authorName=id=>PERFIS_CACHE[id]||'';
 function visLine(sl){
-  if(sl.shared)return'<p class="hint vis-line">'+IC.link+' Compartilhado com você por link. Para mudar, faça uma cópia.</p>';
-  if(!canEditSet(sl)||!sl.vis)return'';
-  const v=VIS[sl.vis]||VIS.publico;return'<p class="hint vis-line">'+IC[v.ic]+' '+v.t+': '+v.d+'.</p>';
-}
-function pickVis(sl,done){
-  openModal(mHead('Privacidade',sl.name)+'<div class="mg">'+Object.entries(VIS).map(([k,v])=>{
-    const off=k==='publico'&&!isAdmin()&&sl.vis!=='publico';
-    return'<button type="button" class="mi vis-opt'+((sl.vis||'publico')===k?' on':'')+'" data-v="'+k+'"'+(off?' disabled':'')+'><span class="mi-ic">'+IC[v.ic]+'</span><span class="mi-tx"><b>'+v.t+'</b><small>'+(off?'só administradores publicam para todos':v.d)+'</small></span><span class="mi-go" aria-hidden="true">'+((sl.vis||'publico')===k?IC.check:'')+'</span></button>'}).join('')+'</div>',
-  m=>$$('[data-v]',m).forEach(b=>b.onclick=()=>{sl.vis=b.dataset.v;saveSets(sl);closeModal();done&&done();toast('Privacidade: '+VIS[sl.vis].t)}));
+  const dono=sl.ownerName||authorName(sl.owner);
+  if(sl.shared)return'<p class="hint vis-line">'+IC.link+' Compartilhado com você'+(dono?' por '+esc(dono):'')+'. Entre com sua conta para incluir músicas.</p>';
+  if(isMemberSet(sl))return'<p class="hint vis-line">'+IC.users+' Compartilhado com você'+(dono?' por '+esc(dono):'')+'. Você também pode incluir e reorganizar músicas.</p>';
+  if(!logged())return'';
+  return'<p class="hint vis-line">'+IC.lock+' Só você e quem recebeu o link veem e alteram este repertório.</p>';
 }
 async function shareSetLink(sl,done){
   if(!navigator.onLine){toast('Sem internet: conecte-se para gerar o link');return}
   try{
-    if(!sl.shared){
-      if(!canEditSet(sl)){if(!sl.token){toast('Este repertório não tem link. Use o PDF.');return}}
-      else{
-        if(pendingSets.includes(sl.id))await pushSet(sl);
-        if(!sl.token||!sl.vis){const r=await be.setToken(sl.id);if(r){sl.token=r.token;sl.vis=r.visibilidade}}
-        if(sl.vis==='privado'){sl.vis='link';saveSets(sl);await pushSet(sl);toast('O repertório passou a Não listado: quem tiver o link pode ver');done&&done()}
-        store.set('sets',setlists);
-      }
-    }
+    if(!sl.token&&canEditSet(sl)){if(pendingSets.includes(sl.id)||!sl.upd)await pushSet(sl);sl.token=await be.setToken(sl.id);store.set('sets',setlists)}
     if(!sl.token){toast('Não consegui gerar o link agora. Tente de novo em instantes.');return}
-    const url=APP_URL+'#/c/'+sl.token;const txt=sl.name+(sl.date?' ('+fmtDate(sl.date)+')':'')+': repertório no Cifra Smart';
+    const url=APP_URL+'#/c/'+sl.token;const txt=sl.name+(sl.date?' ('+fmtDate(sl.date)+')':'')+': repertório no Cifra Smart. Quem tiver conta também pode incluir músicas.';
     if(navigator.share){try{await navigator.share({title:sl.name,text:txt,url});return}catch(e){if(e&&e.name==='AbortError')return}}
     await copyText(url);toast('Link copiado. Cole no WhatsApp ou no e-mail.');
   }catch(e){toast(errMsg(e))}
 }
-/* abrir um link #/c/<código>: guarda o repertório em "Compartilhados comigo" (funciona sem conta) */
+async function stopSharing(sl,done){
+  try{sl.token=await be.stopSharing(sl.id);store.set('sets',setlists);toast('Compartilhamento encerrado. O link antigo não funciona mais.');done&&done()}
+  catch(e){toast(errMsg(e))}
+}
+async function leaveSet(sl){
+  try{
+    if(isMemberSet(sl))await be.leaveSet(sl.id);
+    sharedTokens=sharedTokens.filter(t=>t!==sl.token);store.set('sharedTokens',sharedTokens);
+    setlists=setlists.filter(x=>x!==sl);store.set('sets',setlists);toast('Você saiu de “'+sl.name+'”');location.hash='#/r';
+  }catch(e){toast(errMsg(e))}
+}
+/* abrir um link #/c/<código>: com conta vira participante (vê e edita); sem conta, fica em "Compartilhados comigo" neste aparelho */
 async function openSharedSet(token){
   const had=setlists.find(s=>s.token===token&&!s.del);
   if(had&&!navigator.onLine){location.replace('#/r/'+had.id);return}
   view.innerHTML='<div class="page-pad"><p class="empty">Abrindo o repertório compartilhado…</p></div>';
   try{
     const r=await be.setByToken(token);
-    if(!r){view.innerHTML='<div class="page-pad"><p class="empty">Este link não está mais disponível. O dono pode ter tornado o repertório particular ou excluído.</p><p><a class="btn" href="#/r">Ver repertórios</a></p></div>';return}
+    if(!r){view.innerHTML='<div class="page-pad"><p class="empty">Este link não está mais disponível. Quem criou o repertório pode ter parado de compartilhar ou excluído.</p><p><a class="btn" href="#/r">Ver repertórios</a></p></div>';return}
     if(r.songs.length)mergeSongs(r.songs.filter(x=>!byId.has(x.id)));
-    const mine=setlists.find(s=>s.id===r.set.id&&!s.shared);
-    if(!mine){setlists=setlists.filter(s=>s.id!==r.set.id).concat(Object.assign(r.set,{shared:true}));if(!sharedTokens.includes(token))sharedTokens.push(token);store.set('sharedTokens',sharedTokens);store.set('sets',setlists)}
+    if(r.set.owner&&r.set.ownerName){PERFIS_CACHE[r.set.owner]=r.set.ownerName;store.set('perfisNomes',PERFIS_CACHE)}
+    const cur=setlists.find(s=>s.id===r.set.id);
+    if(logged()){if(!cur)setlists.push(r.set);else Object.assign(cur,r.set,{shared:false})}
+    else{if(cur)Object.assign(cur,r.set,{shared:true});else setlists.push(Object.assign(r.set,{shared:true}));if(!sharedTokens.includes(token))sharedTokens.push(token);store.set('sharedTokens',sharedTokens)}
+    store.set('sets',setlists);
     location.replace('#/r/'+r.set.id);
   }catch(e){
     if(had){location.replace('#/r/'+had.id);return}

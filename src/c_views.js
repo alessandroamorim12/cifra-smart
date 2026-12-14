@@ -210,16 +210,16 @@ const fmtDate=d=>d?new Date(d+'T12:00:00').toLocaleDateString('pt-BR',{day:'2-di
 let setsState={q:'',f:'todos'};
 function viewSetlists(){
   const all=setlists.filter(s=>!s.del).sort((a,b)=>(b.date||'').localeCompare(a.date||'')||(a.name||'').localeCompare(b.name||''));
-  const nSh=all.filter(s=>s.shared).length,nM=all.filter(s=>s.type==='Missa').length,nO=all.length-nM,nOff=all.filter(s=>offlineSets[s.id]).length;
+  const nSh=all.filter(s=>s.shared||isMemberSet(s)).length,nM=all.filter(s=>s.type==='Missa').length,nO=all.length-nM,nOff=all.filter(s=>offlineSets[s.id]).length;
   view.innerHTML='<div class="page-pad"><div class="rep-head"><h2 class="view">Repertórios</h2><div class="btns"><button class="btn gold" id="nm">Montar missa</button><button class="btn" id="nw">Novo repertório</button><button class="btn ghost" id="more" aria-haspopup="dialog">Importar…</button></div></div>'+
     '<div class="search"><input id="rq" type="search" placeholder="Buscar por nome, data, tipo ou música" value="'+esc(setsState.q)+'" aria-label="Buscar repertório"></div>'+
     '<div class="chips" role="tablist">'+[['todos','Todos',all.length],['missa','Missas',nM],['outros','Outros',nO],['off','Baixados',nOff],...(nSh?[['sh','Compartilhados comigo',nSh]]:[])].map(([k,l,n])=>'<button class="chip'+(setsState.f===k?' on':'')+'" data-f="'+k+'" role="tab" aria-selected="'+(setsState.f===k)+'">'+l+' <small>'+n+'</small></button>').join('')+'</div>'+
     '<div id="rl"></div><p class="hint" style="margin-top:18px"><a href="#/offline" class="lnk">Ver o que está guardado no aparelho e liberar espaço</a></p></div>';
   const draw=()=>{
     const ws=norm(setsState.q).split(/\s+/).filter(Boolean);
-    const list=all.filter(s=>(setsState.f==='todos'||(setsState.f==='missa'&&s.type==='Missa')||(setsState.f==='outros'&&s.type!=='Missa')||(setsState.f==='off'&&offlineSets[s.id])||(setsState.f==='sh'&&s.shared))&&
+    const list=all.filter(s=>(setsState.f==='todos'||(setsState.f==='missa'&&s.type==='Missa')||(setsState.f==='outros'&&s.type!=='Missa')||(setsState.f==='off'&&offlineSets[s.id])||(setsState.f==='sh'&&(s.shared||isMemberSet(s))))&&
       (!ws.length||(()=>{const hay=norm([s.name,s.type,fmtDate(s.date),s.date,...s.items.map(it=>{const x=byId.get(it.sid);return x?x.t:''})].join(' '));return ws.every(w=>hay.includes(w))})()));
-    $('#rl').innerHTML=list.length?'<ul class="list">'+list.map(s=>'<li><a href="#/r/'+s.id+'"><span class="t">'+esc(s.name)+(offlineSets[s.id]?'<span class="flag off">off-line</span>':'')+(s.shared?'<span class="flag sh">compartilhado</span>':canEditSet(s)&&s.vis&&s.vis!=='publico'?'<span class="flag vis">'+VIS[s.vis].t.toLowerCase()+'</span>':'')+'</span><span class="a">'+esc([fmtDate(s.date),s.type,s.items.length+' música'+(s.items.length===1?'':'s')].filter(Boolean).join(', '))+'</span></a></li>').join('')+'</ul>':
+    $('#rl').innerHTML=list.length?'<ul class="list">'+list.map(s=>'<li><a href="#/r/'+s.id+'"><span class="t">'+esc(s.name)+(offlineSets[s.id]?'<span class="flag off">off-line</span>':'')+(s.shared||isMemberSet(s)?'<span class="flag sh">compartilhado</span>':'')+'</span><span class="a">'+esc([fmtDate(s.date),s.type,s.items.length+' música'+(s.items.length===1?'':'s')].filter(Boolean).join(', '))+'</span></a></li>').join('')+'</ul>':
       '<p class="empty">'+(all.length?'Nenhum repertório encontrado para esta busca.':'Nenhum repertório ainda. Monte a missa do domingo ou crie um repertório para o próximo encontro e escolha o tom e o capo de cada música.')+'</p>';
   };
   draw();
@@ -240,7 +240,7 @@ function editSetlistMeta(sl,after,onNew,presetType){
   ()=>{$('#cx').onclick=closeModal;$('#sn').focus();if($('#toimp'))$('#toimp').onclick=()=>{closeModal();location.hash='#/r/importar'};$('#ok').onclick=()=>{
     const name=$('#sn').value.trim();if(!name){$('#sn').focus();return}
     if(sl){Object.assign(sl,{name,date:$('#sd').value,type:$('#sy').value});saveSets(sl);closeModal();after&&after();return}
-    const n={id:uid(),name,date:$('#sd').value,type:$('#sy').value,items:[],owner:PERFIL&&PERFIL.id,vis:defVis()};
+    const n={id:uid(),name,date:$('#sd').value,type:$('#sy').value,items:[],owner:PERFIL&&PERFIL.id};
     if(n.type==='Missa')n.items=[];
     setlists.push(n);saveSets(n);closeModal();if(onNew){onNew(n);saveSets(n);return}location.hash='#/r/'+n.id;
   }});
@@ -267,13 +267,13 @@ function viewSetlist(id){
     $('#wd').onclick=()=>exportWord(sl);
     $('#mais').onclick=()=>openModal(mHead(sl.name,[fmtDate(sl.date),sl.type,sl.items.length+' músicas'].filter(Boolean).join(' | '))+
       mGroup([mItem('lnk','link','Compartilhar link','quem receber abre no app, sem precisar de conta'),mItem('psh','share','Compartilhar PDF','com índice, para WhatsApp ou e-mail'),mItem('off','cloud',offlineSets[sl.id]?'Atualizar cópia off-line':'Baixar para usar off-line','funciona sem internet neste aparelho'),mItem('cp','copy','Copiar repertório','cria “'+copyName(sl.name)+'”'),mItem('exp','file','Exportar arquivo (.json)','para abrir em outro aparelho')])+
-      (ed?mGroup([mItem('vis','lock','Privacidade',VIS[sl.vis||'publico'].t+': '+VIS[sl.vis||'publico'].d),mItem('del','trash','Excluir repertório','as músicas continuam na biblioteca','danger')]):'')+
-      (sl.shared?mGroup([mItem('unsh','trash','Tirar da minha lista','repertório compartilhado com você','danger')]):''),
+      (isOwnerSet(sl)&&logged()?mGroup([sl.token?mItem('stop','lock','Parar de compartilhar','gera um link novo e tira o acesso de quem recebeu'):'',mItem('del','trash','Excluir repertório','as músicas continuam na biblioteca','danger')]):'')+
+      (sl.shared||isMemberSet(sl)?mGroup([mItem('unsh','out','Sair deste repertório','deixa de aparecer na sua lista','danger')]):''),
     m=>{
       $('#psh',m).onclick=()=>{closeModal();makeSetlistPdf(sl)};
       $('#lnk',m).onclick=()=>{closeModal();shareSetLink(sl,draw)};
-      if($('#vis',m))$('#vis',m).onclick=()=>{closeModal();pickVis(sl,draw)};
-      if($('#unsh',m))$('#unsh',m).onclick=()=>{closeModal();sharedTokens=sharedTokens.filter(t=>t!==sl.token);store.set('sharedTokens',sharedTokens);setlists=setlists.filter(x=>x!==sl);store.set('sets',setlists);location.hash='#/r'};
+      if($('#stop',m))$('#stop',m).onclick=()=>{closeModal();askConfirm('Parar de compartilhar “'+sl.name+'”? O link atual deixa de funcionar e quem recebeu perde o acesso. Você pode compartilhar de novo com um link novo.',()=>stopSharing(sl,draw))};
+      if($('#unsh',m))$('#unsh',m).onclick=()=>{closeModal();leaveSet(sl)};
       $('#off',m).onclick=()=>{closeModal();downloadOffline(sl,draw)};
       $('#cp',m).onclick=()=>{closeModal();if(needLogin('copiar repertórios'))return;copySetlist(sl)};
       $('#exp',m).onclick=()=>{closeModal();exportSetlist(sl)};
@@ -332,13 +332,13 @@ function copyName(name){
   return base+' cópia';
 }
 function copySetlist(sl){
-  const n={id:uid(),name:copyName(sl.name),date:sl.date,type:sl.type,items:JSON.parse(JSON.stringify(sl.items||[])),owner:PERFIL&&PERFIL.id,vis:defVis()};
+  const n={id:uid(),name:copyName(sl.name),date:sl.date,type:sl.type,items:JSON.parse(JSON.stringify(sl.items||[])),owner:PERFIL&&PERFIL.id};
   setlists.push(n);saveSets(n);location.hash='#/r/'+n.id;toast('Cópia criada: '+n.name);
 }
 function importSetlist(f){
   if(!f)return;const r=new FileReader();r.onload=()=>{try{const d=JSON.parse(r.result);if(!d.setlist)throw 0;
     const missing=(d.songs||[]).filter(s=>!byId.has(s.id));
-    const n=Object.assign({},d.setlist,{id:uid(),owner:PERFIL&&PERFIL.id,del:false,vis:defVis(),token:null,shared:false});
+    const n=Object.assign({},d.setlist,{id:uid(),owner:PERFIL&&PERFIL.id,del:false,token:null,shared:false});
     n.items=(n.items||[]).filter(it=>byId.has(it.sid));
     setlists.push(n);saveSets(n);location.hash='#/r/'+n.id;
     toast(missing.length?'Repertório importado. '+missing.length+' música(s) não estão no acervo e ficaram de fora.':'Repertório importado');

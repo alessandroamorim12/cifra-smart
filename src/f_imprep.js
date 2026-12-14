@@ -165,7 +165,7 @@ function viewImportSet(){
       let sugN=0;
       if(news.length){b.textContent='Cadastrando '+news.length+' música(s)…';await saveSongEdits(news)}
       if(updates.size){b.textContent='Adicionando rótulos…';sugN=(await saveSongEdits([...updates.values()])).sugg.length}
-      const n={id:uid(),name,date:$('#id').value,type:$('#it').value,items,owner:PERFIL&&PERFIL.id,vis:defVis()};
+      const n={id:uid(),name,date:$('#id').value,type:$('#it').value,items,owner:PERFIL&&PERFIL.id};
       setlists.push(n);saveSets(n);
       toast('Repertório criado: '+items.length+' música(s)'+(news.length?', '+news.length+' nova(s) no acervo':'')+(updates.size-sugN?', '+(updates.size-sugN)+' com rótulo novo':'')+(sugN?', '+sugN+' rótulo(s) enviados para avaliação':'')+(news.length&&!isAdmin()?'. As músicas novas ficam em avaliação até um administrador validar':''));
       location.hash='#/r/'+n.id;

@@ -51,7 +51,10 @@ const logged=()=>!!PERFIL&&PERFIL.status==='aprovado';
 const isAdmin=()=>logged()&&PERFIL.papel==='admin';
 const canEdit=()=>logged();
 const PAPEL={colaborador:'Colaborador',admin:'Administrador',musico:'Colaborador',editor:'Colaborador'};
-const canEditSet=sl=>logged()&&!sl.shared&&(sl.owner===PERFIL.id||!sl.owner||isAdmin());
+/* repertório: o dono e quem recebeu o link (com conta) editam; visitante com link só vê */
+const isOwnerSet=sl=>!sl.shared&&(!sl.owner||(!!PERFIL&&sl.owner===PERFIL.id));
+const isMemberSet=sl=>!sl.shared&&!!sl.owner&&!!PERFIL&&sl.owner!==PERFIL.id;
+const canEditSet=sl=>logged()&&!sl.shared;
 /* edição direta: administrador, música nova, ou música própria ainda em avaliação; o resto vira sugestão */
 const editsDirect=s=>isAdmin()||!!s.isNew||(s.st==='avaliacao'&&!!PERFIL&&s.by===PERFIL.id);
 const pendingSong=s=>!!s&&s.st==='avaliacao';
@@ -64,8 +67,8 @@ const sortTags=a=>a.slice().sort((x,y)=>tagOrder(x)-tagOrder(y)||x.localeCompare
 /* ====================== banco (Supabase) ====================== */
 const toSong=r=>({id:r.id,t:r.titulo,a:r.artista||'',k:r.tom||'',intro:r.intro||'',note:r.nota||'',raw:r.cifra||[],tags:r.rotulos||[],c:r.categoria||null,review:r.revisar||[],src:r.origem||'',rev:r.rev,upd:r.atualizado_em,del:!!r.excluido,st:r.status||'aprovada',by:r.criado_por||null});
 const toRow=s=>({id:s.id,titulo:s.t,artista:s.a||'',tom:s.k||'',intro:s.intro||'',nota:s.note||'',cifra:s.raw||[],rotulos:s.tags||[],categoria:s.c||null,revisar:s.review||[],origem:s.src||null,excluido:!!s.del});
-const toSet=r=>({id:r.id,name:r.nome,date:r.data,type:r.tipo,items:r.itens||[],owner:r.criado_por,upd:r.atualizado_em,del:!!r.excluido,vis:r.visibilidade||'publico',token:r.token||null});
-const fromSet=s=>Object.assign({id:s.id,nome:s.name,data:s.date||null,tipo:s.type||null,itens:s.items||[],excluido:!!s.del},s.vis?{visibilidade:s.vis}:{});
+const toSet=r=>({id:r.id,name:r.nome,date:r.data,type:r.tipo,items:r.itens||[],owner:r.criado_por,upd:r.atualizado_em,del:!!r.excluido,token:r.token||null});
+const fromSet=s=>({id:s.id,nome:s.name,data:s.date||null,tipo:s.type||null,itens:s.items||[],excluido:!!s.del});
 const SUG_FIELDS=['titulo','artista','tom','intro','nota','cifra','rotulos','categoria'];
 const toSug=r=>({id:r.id,sid:r.musica_id,data:r.dados||{},by:r.autor,byName:r.autor_nome||'',at:r.criado_em});
 function makeBackend(){
@@ -87,7 +90,7 @@ function makeBackend(){
     async songs(since){let all=[];for(let from=0;;from+=1000){let q=sb.from('cs_musicas').select('*').order('id').range(from,from+999);if(since)q=q.gt('atualizado_em',since);const d=ok(await q);all=all.concat(d);if(d.length<1000)break}return all.map(toSong)},
     async saveSongs(list,ignore){const uidv=PERFIL&&PERFIL.id;for(let i=0;i<list.length;i+=100){const rows=list.slice(i,i+100).map(s=>Object.assign(toRow(s),s.isNew?{criado_por:uidv}:{}));ok(await sb.from('cs_musicas').upsert(rows,ignore?{onConflict:'id',ignoreDuplicates:true}:{onConflict:'id'}))}},
     async sets(){return ok(await sb.from('cs_repertorios').select('*').eq('excluido',false)).map(toSet)},
-    async saveSet(s,ignore){const row=fromSet(s);if(!s.owner)row.criado_por=PERFIL&&PERFIL.id;else row.criado_por=s.owner;ok(await sb.from('cs_repertorios').upsert(row,ignore?{onConflict:'id',ignoreDuplicates:true}:{onConflict:'id'}))},
+    async saveSet(s,ignore){if(isMemberSet(s)){const row=fromSet(s);delete row.id;delete row.excluido;ok(await sb.from('cs_repertorios').update(row).eq('id',s.id));return}const row=fromSet(s);if(!s.owner)row.criado_por=PERFIL&&PERFIL.id;else row.criado_por=s.owner;ok(await sb.from('cs_repertorios').upsert(row,ignore?{onConflict:'id',ignoreDuplicates:true}:{onConflict:'id'}))},
     async tags(){return ok(await sb.from('cs_rotulos').select('*').order('ordem'))},
     async addTag(nome,grupo){const r=await sb.from('cs_rotulos').insert({nome,grupo:grupo||'outro',ordem:200});if(r.error&&!/duplicate/i.test(r.error.message))throw r.error},
     async audios(id){return ok(await sb.from('cs_audios').select('*').eq('musica_id',id).order('criado_em'))},
@@ -100,8 +103,11 @@ function makeBackend(){
     async dropSuggestion(id){ok(await sb.from('cs_sugestoes').delete().eq('id',id))},
     async approveSong(id){ok(await sb.from('cs_musicas').update({status:'aprovada'}).eq('id',id))},
     async rejectSong(id){const r=ok(await sb.rpc('cs_rejeitar_musica',{p_id:id}));try{if(r&&r.audios&&r.audios.length)await sb.storage.from(CFG.bucket).remove(r.audios)}catch(e){}return r},
-    async setByToken(t){const r=ok(await sb.rpc('cs_repertorio_link',{p_token:t}));if(!r||!r.rep)return null;return{set:toSet(r.rep),songs:(r.musicas||[]).map(toSong)}},
-    async setToken(id){const r=ok(await sb.from('cs_repertorios').select('token,visibilidade').eq('id',id).maybeSingle());return r},
+    async setByToken(t){const r=ok(await sb.rpc('cs_repertorio_link',{p_token:t}));if(!r||!r.rep)return null;return{set:Object.assign(toSet(r.rep),{ownerName:r.dono||''}),songs:(r.musicas||[]).map(toSong)}},
+    async setToken(id){const r=ok(await sb.from('cs_repertorios').select('token').eq('id',id).maybeSingle());return r&&r.token},
+    async stopSharing(id){return ok(await sb.rpc('cs_parar_compartilhar',{p_rep:id}))},
+    async leaveSet(id){ok(await sb.from('cs_rep_membros').delete().eq('repertorio_id',id).eq('usuario_id',PERFIL.id))},
+    async owners(){return ok(await sb.rpc('cs_donos_repertorios'))||[]},
     async perfis(){return ok(await sb.from('cs_perfis').select('*').order('criado_em',{ascending:false}))},
     async updatePerfil(id,patch){ok(await sb.from('cs_perfis').update(patch).eq('id',id))}
   };
@@ -131,7 +137,10 @@ async function syncAll(quiet){
     let p=null;try{if(await be.session())p=await be.perfil()}catch(e){}
     if(p&&p.status!=='sem-perfil'){PERFIL=p;store.set('perfil',p);paintAccount()}
     if(logged())for(const id of pendingSets.slice()){const sl=setlists.find(x=>x.id===id);if(sl)await pushSet(sl)}
-    const [songs,sets,tags]=await Promise.all([be.songs(songsSync),be.sets(),be.tags().catch(()=>null)]);
+    /* links abertos sem conta: ao entrar, a pessoa vira participante desses repertórios */
+    if(logged()&&sharedTokens.length){for(const t of sharedTokens.slice()){try{await be.setByToken(t);sharedTokens=sharedTokens.filter(x=>x!==t)}catch(e){}}store.set('sharedTokens',sharedTokens)}
+    if(logged())try{(await be.owners()).forEach(o=>PERFIS_CACHE[o.id]=o.nome);store.set('perfisNomes',PERFIS_CACHE)}catch(e){}
+    const [songs,sets,tags]=await Promise.all([be.songs(songsSync),logged()?be.sets():Promise.resolve([]),be.tags().catch(()=>null)]);
     if(songs.length)mergeSongs(songs);
     /* música excluída some também de quem consulta sem login (que não recebe a marca de exclusão) */
     try{const ids=await be.songIds();if(ids&&ids.length){const set=new Set(ids);const gone=cacheSongs.filter(x=>!x.del&&!set.has(x.id));if(gone.length&&gone.length<cacheSongs.length/2)mergeSongs(gone.map(x=>Object.assign({},x,{del:true})))}}catch(e){}

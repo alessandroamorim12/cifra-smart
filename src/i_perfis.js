@@ -1,52 +1,48 @@
 /* ====================== perfis, avaliação de músicas e repertórios compartilhados ====================== */
-const VIS={
-  publico:{t:'Público',d:'todos podem ver no app',ic:'globe'},
-  link:{t:'Não listado',d:'só quem tiver o link pode ver',ic:'link'},
-  privado:{t:'Particular',d:'só você e os administradores veem',ic:'lock'}
-};
-const defVis=()=>isAdmin()?'publico':'privado';
 let PERFIS_CACHE=store.get('perfisNomes',{});
 const authorName=id=>PERFIS_CACHE[id]||'';
 function visLine(sl){
-  if(sl.shared)return'<p class="hint vis-line">'+IC.link+' Compartilhado com você por link. Para mudar, faça uma cópia.</p>';
-  if(!canEditSet(sl)||!sl.vis)return'';
-  const v=VIS[sl.vis]||VIS.publico;return'<p class="hint vis-line">'+IC[v.ic]+' '+v.t+': '+v.d+'.</p>';
-}
-function pickVis(sl,done){
-  openModal(mHead('Privacidade',sl.name)+'<div class="mg">'+Object.entries(VIS).map(([k,v])=>{
-    const off=k==='publico'&&!isAdmin()&&sl.vis!=='publico';
-    return'<button type="button" class="mi vis-opt'+((sl.vis||'publico')===k?' on':'')+'" data-v="'+k+'"'+(off?' disabled':'')+'><span class="mi-ic">'+IC[v.ic]+'</span><span class="mi-tx"><b>'+v.t+'</b><small>'+(off?'só administradores publicam para todos':v.d)+'</small></span><span class="mi-go" aria-hidden="true">'+((sl.vis||'publico')===k?IC.check:'')+'</span></button>'}).join('')+'</div>',
-  m=>$$('[data-v]',m).forEach(b=>b.onclick=()=>{sl.vis=b.dataset.v;saveSets(sl);closeModal();done&&done();toast('Privacidade: '+VIS[sl.vis].t)}));
+  const dono=sl.ownerName||authorName(sl.owner);
+  if(sl.shared)return'<p class="hint vis-line">'+IC.link+' Compartilhado com você'+(dono?' por '+esc(dono):'')+'. Entre com sua conta para incluir músicas.</p>';
+  if(isMemberSet(sl))return'<p class="hint vis-line">'+IC.users+' Compartilhado com você'+(dono?' por '+esc(dono):'')+'. Você também pode incluir e reorganizar músicas.</p>';
+  if(!logged())return'';
+  return'<p class="hint vis-line">'+IC.lock+' Só você e quem recebeu o link veem e alteram este repertório.</p>';
 }
 async function shareSetLink(sl,done){
   if(!navigator.onLine){toast('Sem internet: conecte-se para gerar o link');return}
   try{
-    if(!sl.shared){
-      if(!canEditSet(sl)){if(!sl.token){toast('Este repertório não tem link. Use o PDF.');return}}
-      else{
-        if(pendingSets.includes(sl.id))await pushSet(sl);
-        if(!sl.token||!sl.vis){const r=await be.setToken(sl.id);if(r){sl.token=r.token;sl.vis=r.visibilidade}}
-        if(sl.vis==='privado'){sl.vis='link';saveSets(sl);await pushSet(sl);toast('O repertório passou a Não listado: quem tiver o link pode ver');done&&done()}
-        store.set('sets',setlists);
-      }
-    }
+    if(!sl.token&&canEditSet(sl)){if(pendingSets.includes(sl.id)||!sl.upd)await pushSet(sl);sl.token=await be.setToken(sl.id);store.set('sets',setlists)}
     if(!sl.token){toast('Não consegui gerar o link agora. Tente de novo em instantes.');return}
-    const url=APP_URL+'#/c/'+sl.token;const txt=sl.name+(sl.date?' ('+fmtDate(sl.date)+')':'')+': repertório no Cifra Smart';
+    const url=APP_URL+'#/c/'+sl.token;const txt=sl.name+(sl.date?' ('+fmtDate(sl.date)+')':'')+': repertório no Cifra Smart. Quem tiver conta também pode incluir músicas.';
     if(navigator.share){try{await navigator.share({title:sl.name,text:txt,url});return}catch(e){if(e&&e.name==='AbortError')return}}
     await copyText(url);toast('Link copiado. Cole no WhatsApp ou no e-mail.');
   }catch(e){toast(errMsg(e))}
 }
-/* abrir um link #/c/<código>: guarda o repertório em "Compartilhados comigo" (funciona sem conta) */
+async function stopSharing(sl,done){
+  try{sl.token=await be.stopSharing(sl.id);store.set('sets',setlists);toast('Compartilhamento encerrado. O link antigo não funciona mais.');done&&done()}
+  catch(e){toast(errMsg(e))}
+}
+async function leaveSet(sl){
+  try{
+    if(isMemberSet(sl))await be.leaveSet(sl.id);
+    sharedTokens=sharedTokens.filter(t=>t!==sl.token);store.set('sharedTokens',sharedTokens);
+    setlists=setlists.filter(x=>x!==sl);store.set('sets',setlists);toast('Você saiu de “'+sl.name+'”');location.hash='#/r';
+  }catch(e){toast(errMsg(e))}
+}
+/* abrir um link #/c/<código>: com conta vira participante (vê e edita); sem conta, fica em "Compartilhados comigo" neste aparelho */
 async function openSharedSet(token){
   const had=setlists.find(s=>s.token===token&&!s.del);
   if(had&&!navigator.onLine){location.replace('#/r/'+had.id);return}
   view.innerHTML='<div class="page-pad"><p class="empty">Abrindo o repertório compartilhado…</p></div>';
   try{
     const r=await be.setByToken(token);
-    if(!r){view.innerHTML='<div class="page-pad"><p class="empty">Este link não está mais disponível. O dono pode ter tornado o repertório particular ou excluído.</p><p><a class="btn" href="#/r">Ver repertórios</a></p></div>';return}
+    if(!r){view.innerHTML='<div class="page-pad"><p class="empty">Este link não está mais disponível. Quem criou o repertório pode ter parado de compartilhar ou excluído.</p><p><a class="btn" href="#/r">Ver repertórios</a></p></div>';return}
     if(r.songs.length)mergeSongs(r.songs.filter(x=>!byId.has(x.id)));
-    const mine=setlists.find(s=>s.id===r.set.id&&!s.shared);
-    if(!mine){setlists=setlists.filter(s=>s.id!==r.set.id).concat(Object.assign(r.set,{shared:true}));if(!sharedTokens.includes(token))sharedTokens.push(token);store.set('sharedTokens',sharedTokens);store.set('sets',setlists)}
+    if(r.set.owner&&r.set.ownerName){PERFIS_CACHE[r.set.owner]=r.set.ownerName;store.set('perfisNomes',PERFIS_CACHE)}
+    const cur=setlists.find(s=>s.id===r.set.id);
+    if(logged()){if(!cur)setlists.push(r.set);else Object.assign(cur,r.set,{shared:false})}
+    else{if(cur)Object.assign(cur,r.set,{shared:true});else setlists.push(Object.assign(r.set,{shared:true}));if(!sharedTokens.includes(token))sharedTokens.push(token);store.set('sharedTokens',sharedTokens)}
+    store.set('sets',setlists);
     location.replace('#/r/'+r.set.id);
   }catch(e){
     if(had){location.replace('#/r/'+had.id);return}
