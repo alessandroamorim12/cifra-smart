@@ -654,3 +654,16 @@ h3.grp small{font-size:13px;font-weight:600;color:var(--pedra);margin-left:6px}
 .prevhd{display:flex;flex-wrap:wrap;align-items:baseline;gap:6px 10px;padding:8px 12px;background:var(--superficie2)}
 .prevhd small{color:var(--pedra);width:100%}
 .sheet.prev{max-height:56dvh;overflow:auto!important;padding:10px 14px;font-size:16px;column-count:1}
+
+/* ====== registro de eventos ====== */
+.evfil{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:8px 0 4px}
+.evfil .search{flex:1 1 260px;margin:0}
+.evfil select{height:42px;border-radius:12px;border:1px solid var(--linha);background:var(--superficie);color:var(--tinta);font:inherit;padding:0 10px}
+.evday{margin:18px 0 6px;font-size:13px;color:var(--pedra);text-transform:none;font-weight:700}
+.ev{display:grid;grid-template-columns:72px minmax(140px,220px) 1fr;gap:4px 14px;align-items:baseline;padding:9px 10px;border-bottom:1px solid var(--linha);font-size:14px}
+.ev time{font-variant-numeric:tabular-nums;color:var(--pedra);font-size:13px}
+.evw b{display:block}.evw small,.eva small{display:block;color:var(--pedra);font-size:12.5px;overflow-wrap:anywhere}
+.evt{font-weight:700}
+.ev-musica .evt{color:var(--acorde)}.ev-repertorio .evt{color:var(--marca)}.ev-conta .evt{color:var(--ambar)}
+.evo{background:var(--superficie2);border-radius:8px;padding:1px 7px}
+@media (max-width:640px){.ev{grid-template-columns:58px 1fr}.eva{grid-column:2}}

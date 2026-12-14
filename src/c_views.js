@@ -19,6 +19,7 @@ function route(){
   if(parts[0]==='enviar')return canEdit()?viewUpload():viewLibrary();
   if(parts[0]==='offline')return viewOffline();
   if(parts[0]==='admin')return isAdmin()?viewAdmin():viewLibrary();
+  if(parts[0]==='eventos')return isMaster()?viewEvents():viewLibrary();
   if(parts[0]==='biblioteca')return viewLibrary();
   return viewHome();
 }

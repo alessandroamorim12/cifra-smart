@@ -83,7 +83,7 @@ function openSuggestion(g,after){
     const show=t=>{$$('[data-tab]',m).forEach(b=>b.classList.toggle('on',b.dataset.tab===t));$('#sgv',m).innerHTML=t==='nova'?sheet(n):t==='atual'?sheet(s):sugDiff(s,g)};
     $$('[data-tab]',m).forEach(b=>b.onclick=()=>show(b.dataset.tab));show('nova');
     m.querySelector('.box,.sheetbox,.modal-box')&&m.querySelector('.box,.sheetbox,.modal-box').classList.add('wide');
-    $('#sg-ok',m).onclick=async()=>{try{await be.saveSongs([n]);await be.dropSuggestion(g.id);n.upd=new Date().toISOString();mergeSongs([n]);closeModal();toast('Sugestão aplicada');after&&after()}catch(e){toast(errMsg(e))}};
-    $('#sg-no',m).onclick=async()=>{try{await be.dropSuggestion(g.id);closeModal();toast('Sugestão descartada');after&&after()}catch(e){toast(errMsg(e))}};
+    $('#sg-ok',m).onclick=async()=>{try{await be.resolveSuggestion(g.id,true);n.upd=new Date().toISOString();mergeSongs([n]);closeModal();toast('Sugestão aplicada');after&&after()}catch(e){toast(errMsg(e))}};
+    $('#sg-no',m).onclick=async()=>{try{await be.resolveSuggestion(g.id,false);closeModal();toast('Sugestão descartada');after&&after()}catch(e){toast(errMsg(e))}};
   });
 }
