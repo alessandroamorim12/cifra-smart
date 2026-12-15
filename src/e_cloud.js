@@ -253,14 +253,38 @@ let installEvt=null;
 window.addEventListener('beforeinstallprompt',e=>{e.preventDefault();installEvt=e;paintInstall()});
 window.addEventListener('appinstalled',()=>{installEvt=null;paintInstall();toast('Atalho criado. Abra o Cifra Smart pelo ícone.')});
 function paintInstall(){const b=$('#inst'),x=$('#fechar');if(b)b.hidden=isStandalone();if(x)x.hidden=!isStandalone()}
+/* qual navegador/aparelho: cada um cria o atalho de um jeito (e alguns não criam) */
+function browserKind(){
+  const u=navigator.userAgent||'';
+  const inApp=/FBAN|FBAV|FB_IAB|Instagram|Line\/|Twitter|LinkedInApp|Snapchat|TikTok|musical_ly|GSA\/|WhatsApp/i.test(u)||(/Android/i.test(u)&&/; wv\)/.test(u));
+  return{inApp,ios:isIOS(),android:/Android/i.test(u),samsung:/SamsungBrowser/i.test(u),firefox:/Firefox|FxiOS/i.test(u),
+    iosOther:isIOS()&&/CriOS|FxiOS|EdgiOS|OPiOS/i.test(u),xiaomi:/Xiaomi|Redmi|POCO|MIUI|HyperOS|; M2\d{3}|; 2\d{3}[A-Z0-9]{3,}/i.test(u),miBrowser:/XiaoMi\/MiuiBrowser|MiuiBrowser/i.test(u)};
+}
 async function doInstall(){
   if(installEvt){installEvt.prompt();try{await installEvt.userChoice}catch(e){}installEvt=null;paintInstall();return}
-  const ios=isIOS();
-  openModal('<h3>Criar atalho do Cifra Smart</h3>'+(ios?
-    '<p>No iPhone ou iPad, pelo Safari:</p><ol class="inststeps"><li>Toque no botão Compartilhar (quadrado com seta para cima).</li><li>Escolha “Adicionar à Tela de Início”.</li><li>Toque em “Adicionar”.</li></ol>':
-    '<p>Neste navegador o atalho é criado pelo menu:</p><ol class="inststeps"><li><b>Chrome ou Edge no celular/tablet:</b> menu ⋮ e “Instalar app” ou “Adicionar à tela inicial”.</li><li><b>Chrome ou Edge no notebook:</b> ícone de instalar na barra de endereço, ou menu ⋮ e “Instalar Cifra Smart”.</li><li><b>Safari no Mac:</b> menu Arquivo e “Adicionar ao Dock”.</li></ol>')+
-    '<p class="hint">Aberto pelo ícone, o app ocupa a tela toda, funciona sem internet nos repertórios baixados e tem um botão ✕ para fechar.</p><div class="btns"><button class="btn gold" id="ok">Entendi</button></div>',
-  m=>{$('#ok',m).onclick=closeModal});
+  const k=browserKind(),url=APP_URL;let body;
+  if(k.inApp){
+    body='<p class="msg">Você abriu o Cifra Smart <b>dentro de outro aplicativo</b> (WhatsApp, Instagram, Facebook…). Esse navegador interno não consegue criar atalho.</p>'+
+      '<ol class="inststeps"><li>'+(k.ios?'Toque nos três pontinhos ou no ícone de bússola e escolha <b>“Abrir no Safari”</b>.':'Toque no menu ⋮ do canto e escolha <b>“Abrir no Chrome”</b> (ou “Abrir no navegador”).')+'</li><li>Lá, toque de novo em <b>Instalar</b> no Cifra Smart.</li></ol>'+
+      (k.android?'<div class="btns"><a class="btn gold" href="intent://'+url.replace(/^https?:\/\//,'')+'#Intent;scheme=https;package=com.android.chrome;end">Abrir no Chrome</a><button class="btn" id="cplink">Copiar link</button></div>':'<div class="btns"><button class="btn gold" id="cplink">Copiar link</button></div>');
+  }else if(k.ios&&k.iosOther){
+    body='<p>No iPhone, o atalho é criado pelo menu Compartilhar:</p><ol class="inststeps"><li>Toque em <b>Compartilhar</b> (quadrado com seta para cima), na barra de endereço.</li><li>Escolha <b>“Adicionar à Tela de Início”</b>.</li></ol><p class="hint">Se essa opção não aparecer (iOS anterior ao 16.4), abra o link no <b>Safari</b> e faça o mesmo por lá.</p><div class="btns"><button class="btn" id="cplink">Copiar link</button></div>';
+  }else if(k.ios){
+    body='<p>No iPhone ou iPad, pelo Safari:</p><ol class="inststeps"><li>Toque no botão <b>Compartilhar</b> (quadrado com seta para cima).</li><li>Role e escolha <b>“Adicionar à Tela de Início”</b>.</li><li>Toque em <b>Adicionar</b>.</li></ol>';
+  }else if(k.samsung){
+    body='<p>No navegador Samsung Internet:</p><ol class="inststeps"><li>Toque no menu <b>☰</b> (canto de baixo).</li><li>Escolha <b>“Adicionar página a”</b> e depois <b>“Tela inicial”</b>.</li></ol>';
+  }else if(k.firefox){
+    body='<p>No Firefox:</p><ol class="inststeps"><li>Toque no menu <b>⋮</b>.</li><li>Escolha <b>“Instalar”</b> ou <b>“Adicionar à tela inicial”</b>.</li></ol><p class="hint">No Chrome a instalação é mais completa (abre em tela cheia).</p>';
+  }else if(k.android){
+    body='<p>No Chrome do celular:</p><ol class="inststeps"><li>Toque no menu <b>⋮</b> (canto de cima).</li><li>Escolha <b>“Instalar app”</b> ou <b>“Adicionar à tela inicial”</b>.</li></ol>'+
+      '<p class="msg">'+(k.xiaomi||k.miBrowser?'<b>Celular Xiaomi, Redmi ou POCO:</b> ':'<b>Se o Chrome disser que adicionou e o ícone não aparecer:</b> ')+'o aparelho está bloqueando atalhos. Abra <b>Configurações → Apps → Chrome → Outras permissões</b> e ative <b>“Atalhos na tela inicial”</b>. Depois tente de novo.</p>'+
+      '<p class="hint">Se você recusou a instalação antes, o Chrome pode demorar a oferecer de novo. O menu ⋮ funciona sempre.</p>';
+  }else{
+    body='<ol class="inststeps"><li><b>Chrome ou Edge no notebook:</b> ícone de instalar na barra de endereço, ou menu ⋮ e “Instalar Cifra Smart”.</li><li><b>Safari no Mac:</b> menu Arquivo e “Adicionar ao Dock”.</li></ol>';
+  }
+  openModal('<h3>Criar atalho do Cifra Smart</h3>'+body+
+    '<p class="hint">Aberto pelo ícone, o app ocupa a tela toda, funciona sem internet nos repertórios baixados e tem um botão ✕ para fechar.</p><div class="btns"><button class="btn ghost" id="ok">Entendi</button></div>',
+  m=>{$('#ok',m).onclick=closeModal;const c=$('#cplink',m);if(c)c.onclick=async()=>{await copyText(url);toast('Link copiado. Cole no navegador do celular.')}});
 }
 /* no celular instalado: tela cheia no primeiro toque (o navegador exige um toque) */
 function wantFull(){return isStandalone()&&matchMedia('(pointer:coarse)').matches&&Math.min(screen.width,screen.height)<760}
