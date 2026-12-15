@@ -15,10 +15,11 @@ const EV={
   repertorio_criado:['Criou repertório','repertorio'],repertorio_alterado:['Alterou repertório','repertorio'],repertorio_renomeado:['Renomeou repertório','repertorio'],
   repertorio_excluido:['Excluiu repertório','repertorio'],repertorio_recebido:['Entrou num repertório pelo link','repertorio'],repertorio_saiu:['Saiu de um repertório','repertorio'],
   participante_removido:['Removeu participante','repertorio'],compartilhamento_encerrado:['Parou de compartilhar','repertorio'],
-  audio_enviado:['Enviou áudio','musica'],audio_apagado:['Apagou áudio','musica'],rotulo_criado:['Criou rótulo','rotulo'],rotulo_apagado:['Apagou rótulo','rotulo']
+  audio_enviado:['Enviou áudio','musica'],audio_apagado:['Apagou áudio','musica'],rotulo_criado:['Criou rótulo','rotulo'],rotulo_apagado:['Apagou rótulo','rotulo'],
+  compositores_buscados:['Buscou compositores no Cifra Club','musica'],compositores_importados:['Importou compositores de planilha','musica']
 };
 const EV_GRUPOS=[['','Todas as ações'],['acesso','Contas e acessos',['conta_criada','login','logout']],['perfil','Perfis e bloqueios',['perfil_alterado','usuario_bloqueado','usuario_reativado']],
-  ['musica','Músicas',['musica_incluida','musica_editada','musica_excluida','musica_restaurada','musica_apagada','audio_enviado','audio_apagado','rotulo_criado','rotulo_apagado']],
+  ['musica','Músicas',['compositores_buscados','compositores_importados','musica_incluida','musica_editada','musica_excluida','musica_restaurada','musica_apagada','audio_enviado','audio_apagado','rotulo_criado','rotulo_apagado']],
   ['aval','Validações e sugestões',['musica_validada','musica_recusada','sugestao_enviada','sugestao_aplicada','sugestao_descartada','sugestao_cancelada']],
   ['rep','Repertórios',['repertorio_criado','repertorio_alterado','repertorio_renomeado','repertorio_excluido','repertorio_recebido','repertorio_saiu','participante_removido','compartilhamento_encerrado']]];
 const evState={periodo:'7',grupo:'',usuario:'',q:''};
@@ -38,6 +39,8 @@ function evDetail(e){
   if(d.participante)out.push(d.participante);
   if(d.participantes_removidos!=null)out.push(d.participantes_removidos+' participante(s) perderam o acesso');
   if(d.arquivo)out.push(d.arquivo);
+  if(d.verificadas!=null)out.push(d.verificadas+' verificadas, '+d.encontradas+' encontradas');
+  if(d.fonte&&d.atualizadas!=null)out.push(d.atualizadas+' músicas, de '+d.fonte);
   if(d.perfil&&e.acao==='conta_criada')out.push('entrou como '+P(d.perfil));
   if(d.registro)out.push(d.registro);
   return out.join(' | ');
