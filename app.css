@@ -667,3 +667,19 @@ h3.grp small{font-size:13px;font-weight:600;color:var(--pedra);margin-left:6px}
 .ev-musica .evt{color:var(--acorde)}.ev-repertorio .evt{color:var(--marca)}.ev-conta .evt{color:var(--ambar)}
 .evo{background:var(--superficie2);border-radius:8px;padding:1px 7px}
 @media (max-width:640px){.ev{grid-template-columns:58px 1fr}.eva{grid-column:2}}
+
+/* ====== convite para instalar ====== */
+.instbar{position:fixed;left:12px;right:12px;bottom:calc(76px + env(safe-area-inset-bottom));z-index:95;max-width:560px;margin:0 auto;display:flex;align-items:center;gap:12px;padding:12px 12px 12px 14px;border-radius:16px;background:var(--superficie);border:1.5px solid var(--marca);box-shadow:0 10px 30px rgba(10,34,68,.22);transform:translateY(24px);opacity:0;transition:transform .25s ease,opacity .25s ease}
+.instbar.on{transform:none;opacity:1}
+.instbar img{border-radius:12px;flex:none}
+.ib-tx{flex:1;min-width:0;line-height:1.25}
+.ib-tx b{display:block;font-size:15px}
+.ib-tx small{display:block;color:var(--pedra);font-size:13px;margin-top:2px}
+.ib-bt{display:flex;align-items:center;gap:4px;flex:none}
+.ib-bt .btn{padding:8px 14px;min-height:40px;white-space:nowrap}
+.ib-x{width:40px;height:40px;border:0;background:transparent;color:var(--pedra);border-radius:10px;cursor:pointer;display:grid;place-items:center}
+.ib-x svg{width:20px;height:20px;stroke:currentColor;fill:none;stroke-width:2}
+.ib-x:hover{background:var(--superficie2)}
+@media (min-width:701px){.instbar{bottom:20px}}
+@media (max-width:380px){.instbar{flex-wrap:wrap}.ib-bt{width:100%;justify-content:flex-end}}
+@media (prefers-reduced-motion:reduce){.instbar{transition:none}}

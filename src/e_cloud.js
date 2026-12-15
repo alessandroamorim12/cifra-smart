@@ -296,6 +296,28 @@ function closeApp(){
   setTimeout(()=>{if(!document.hidden)toast('Para sair, use o botão Início ou Voltar do aparelho.')},400);
 }
 $('#inst').onclick=doInstall;$('#fechar').onclick=closeApp;
+/* convite para instalar: aparece sozinho nas primeiras visitas, até a pessoa instalar ou dispensar */
+function installNudge(){
+  if(isStandalone()||$('#instbar')||$('#updbar'))return;
+  const h=location.hash;if(/^#\/(palco|c\/)/.test(h))return;
+  const last=+store.get('instNudge',0),nunca=store.get('instNunca',false);
+  if(nunca||Date.now()-last<3*864e5)return;
+  const k=browserKind();const phone=matchMedia('(pointer:coarse)').matches;
+  const sub=installEvt?'Um toque e ele fica na tela inicial, abre em tela cheia e funciona sem internet nos repertórios baixados.':
+    k.inApp?'Abra este link no '+(k.ios?'Safari':'Chrome')+' para instalar.':
+    k.ios?'Em 2 passos pelo botão Compartilhar do '+(k.iosOther?'navegador':'Safari')+'.':'Fica na tela inicial e abre em tela cheia.';
+  if(!phone&&!installEvt)return;
+  const d=document.createElement('div');d.id='instbar';d.className='instbar';d.setAttribute('role','dialog');d.setAttribute('aria-label','Instalar o Cifra Smart');
+  d.innerHTML='<img src="assets/marca/icone-app-192.png" alt="" width="44" height="44"><div class="ib-tx"><b>Instale o Cifra Smart</b><small>'+sub+'</small></div>'+
+    '<div class="ib-bt"><button class="btn gold" id="ib-ok">'+(installEvt?'Instalar':'Como instalar')+'</button><button class="ib-x" id="ib-x" aria-label="Agora não">'+IC.close+'</button></div>';
+  document.body.appendChild(d);requestAnimationFrame(()=>d.classList.add('on'));
+  const fechar=(p)=>{store.set('instNudge',Date.now());if(p)store.set('instNunca',true);d.classList.remove('on');setTimeout(()=>d.remove(),250)};
+  $('#ib-ok',d).onclick=async()=>{fechar(false);await doInstall()};
+  $('#ib-x',d).onclick=()=>{const n=+store.get('instNao',0)+1;store.set('instNao',n);fechar(n>=3)};
+}
+window.addEventListener('appinstalled',()=>{const b=$('#instbar');if(b)b.remove();store.set('instNunca',true)});
+setTimeout(installNudge,2500);
+window.addEventListener('beforeinstallprompt',()=>setTimeout(installNudge,600));
 matchMedia('(display-mode: standalone)').addEventListener&&matchMedia('(display-mode: standalone)').addEventListener('change',paintInstall);
 paintInstall();
 $('#conta').onclick=openAccount;
