@@ -63,7 +63,7 @@ async function rejectSong(song){
 }
 /* sugestão de correção: mostra o que muda antes de aplicar */
 function sugDiff(s,g){
-  const cur=toRow(s),d=g.data,lab={titulo:'Título',artista:'Artista',tom:'Tom',intro:'Intro',nota:'Observação',rotulos:'Rótulos',categoria:'Categoria'};
+  const cur=toRow(s),d=g.data,lab={titulo:'Título',artista:'Artista',compositor:'Composição',tom:'Tom',intro:'Intro',nota:'Observação',rotulos:'Rótulos',categoria:'Categoria'};
   const out=[];
   for(const k of Object.keys(lab)){const a=Array.isArray(cur[k])?cur[k].join(', '):(cur[k]||''),b=Array.isArray(d[k])?d[k].join(', '):(d[k]||'');if(a!==b)out.push('<li><b>'+lab[k]+':</b> <s>'+esc(a||'(vazio)')+'</s> → '+esc(b||'(vazio)')+'</li>')}
   const ca=(cur.cifra||[]).join('\n'),cb=(d.cifra||[]).join('\n');
@@ -73,7 +73,7 @@ function sugDiff(s,g){
 }
 function openSuggestion(g,after){
   const s=byId.get(g.sid);if(!s){toast('A música desta sugestão não existe mais');return}
-  const d=g.data;const n=Object.assign({},s,{t:d.titulo||s.t,a:d.artista||'',k:d.tom||'',intro:d.intro||'',note:d.nota||'',raw:d.cifra||s.raw,tags:d.rotulos||[],c:d.categoria||null});
+  const d=g.data;const n=Object.assign({},s,{t:d.titulo||s.t,a:d.artista||'',comp:d.compositor!=null?d.compositor:(s.comp||''),k:d.tom||'',intro:d.intro||'',note:d.nota||'',raw:d.cifra||s.raw,tags:d.rotulos||[],c:d.categoria||null});
   const sheet=x=>'<div class="prevwrap"><div class="prevhd"><b>'+esc(x.t)+'</b>'+(x.k?' <span class="pill">Tom '+esc(x.k)+'</span>':'')+(x.a?'<small>'+esc(x.a)+'</small>':'')+'</div><div class="sheet scroll prev">'+songHTML(x,0,0)+'</div></div>';
   openModal(mHead('Sugestão de correção',s.t+(g.byName?', enviada por '+g.byName:''))+
     '<div class="chips segs" role="tablist"><button class="chip on" data-tab="nova" role="tab">Como vai ficar</button><button class="chip" data-tab="atual" role="tab">Versão atual</button><button class="chip" data-tab="dif" role="tab">O que mudou</button></div>'+

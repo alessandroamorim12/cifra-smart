@@ -66,11 +66,11 @@ const tagOrder=t=>{const x=TAGS.find(g=>g.nome===t);return x?x.ordem:500};
 const sortTags=a=>a.slice().sort((x,y)=>tagOrder(x)-tagOrder(y)||x.localeCompare(y,'pt-BR'));
 
 /* ====================== banco (Supabase) ====================== */
-const toSong=r=>({id:r.id,t:r.titulo,a:r.artista||'',k:r.tom||'',intro:r.intro||'',note:r.nota||'',raw:r.cifra||[],tags:r.rotulos||[],c:r.categoria||null,review:r.revisar||[],src:r.origem||'',rev:r.rev,upd:r.atualizado_em,del:!!r.excluido,st:r.status||'aprovada',by:r.criado_por||null});
-const toRow=s=>({id:s.id,titulo:s.t,artista:s.a||'',tom:s.k||'',intro:s.intro||'',nota:s.note||'',cifra:s.raw||[],rotulos:s.tags||[],categoria:s.c||null,revisar:s.review||[],origem:s.src||null,excluido:!!s.del});
+const toSong=r=>({id:r.id,t:r.titulo,a:r.artista||'',comp:r.compositor||'',k:r.tom||'',intro:r.intro||'',note:r.nota||'',raw:r.cifra||[],tags:r.rotulos||[],c:r.categoria||null,review:r.revisar||[],src:r.origem||'',rev:r.rev,upd:r.atualizado_em,del:!!r.excluido,st:r.status||'aprovada',by:r.criado_por||null});
+const toRow=s=>({id:s.id,titulo:s.t,artista:s.a||'',compositor:s.comp||'',tom:s.k||'',intro:s.intro||'',nota:s.note||'',cifra:s.raw||[],rotulos:s.tags||[],categoria:s.c||null,revisar:s.review||[],origem:s.src||null,excluido:!!s.del});
 const toSet=r=>({id:r.id,name:r.nome,date:r.data,type:r.tipo,items:r.itens||[],owner:r.criado_por,upd:r.atualizado_em,del:!!r.excluido,token:r.token||null});
 const fromSet=s=>({id:s.id,nome:s.name,data:s.date||null,tipo:s.type||null,itens:s.items||[],excluido:!!s.del});
-const SUG_FIELDS=['titulo','artista','tom','intro','nota','cifra','rotulos','categoria'];
+const SUG_FIELDS=['titulo','artista','compositor','tom','intro','nota','cifra','rotulos','categoria'];
 const toSug=r=>({id:r.id,sid:r.musica_id,data:r.dados||{},by:r.autor,byName:r.autor_nome||'',at:r.criado_em});
 function makeBackend(){
   if(window.CS_TEST_BACKEND)return window.CS_TEST_BACKEND;
@@ -87,6 +87,7 @@ function makeBackend(){
     async signOut(){try{await sb.auth.signOut({scope:'local'})}catch(e){}try{Object.keys(localStorage).filter(k=>/^sb-.+-auth-token/.test(k)).forEach(k=>localStorage.removeItem(k))}catch(e){}},
     async reset(email){ok(await sb.auth.resetPasswordForEmail(email,{redirectTo:APP_URL}))},
     async newPassword(pw){ok(await sb.auth.updateUser({password:pw}))},
+    async findComposers(refazer){const {data,error}=await sb.functions.invoke('cs-compositores',{body:{lote:6,refazer:!!refazer}});if(error){let m=error.message;try{const j=await error.context.json();if(j&&j.erro)m=j.erro}catch(e){}throw new Error(m)}if(data&&data.erro)throw new Error(data.erro);return data},
     async importLink(url){const {data,error}=await sb.functions.invoke('cs-importar-link',{body:{url}});if(error){let m=error.message;try{const j=await error.context.json();if(j&&j.erro)m=j.erro}catch(e){}throw new Error(m)}if(data&&data.erro)throw new Error(data.erro);return data},
     async songIds(){return ok(await sb.from('cs_musicas').select('id').eq('excluido',false)).map(r=>r.id)},
     async entrar(nome){return ok(await sb.rpc('cs_entrar',{p_nome:nome||''}))},
@@ -157,6 +158,7 @@ async function syncAll(quiet){
     if(tags&&tags.length){TAGS=tags;store.set('tags',TAGS)}
     const r=(location.hash.slice(2).split('/')[0]||'');
     if(!quiet&&['','biblioteca','missa','r','offline'].includes(r.split('?')[0])&&$('#modal').hidden)route();
+    else if(r.split('?')[0]==='admin'&&$('#cmp')&&!cmpBusy)drawComposers();
   }catch(e){console.warn('sync',e)}
   syncing=false;
 }

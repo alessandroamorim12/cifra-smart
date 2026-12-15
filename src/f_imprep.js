@@ -154,7 +154,7 @@ function viewImportSet(){
           if(!sg)continue;
           const [base,paren]=CSImport.splitTitle(sg.title_full||e.label);
           const tags=new Set(CSImport.tagsFromText(paren).concat(tag?[tag]:[]));
-          const s={id:CSImport.slugify(base,taken),t:base,a:sg.a||e.artist||'',k:sg.k||'',intro:sg.intro||'',note:sg.note||'',raw:sg.raw,tags:sortTags([...tags]),review:[],c:null,src:'Importado com o repertório “'+name+'”',isNew:true};
+          const s={id:CSImport.slugify(base,taken),t:base,a:sg.a||e.artist||'',comp:sg.comp||'',k:sg.k||'',intro:sg.intro||'',note:sg.note||'',raw:sg.raw,tags:sortTags([...tags]),review:[],c:null,src:'Importado com o repertório “'+name+'”',isNew:true};
           news.push(s);sid=s.id;
         }else if(tag&&canEdit()){
           const s=updates.get(sid)||byId.get(sid);

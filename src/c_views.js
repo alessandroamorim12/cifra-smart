@@ -46,7 +46,7 @@ const tagsHTML=(tags,skip)=>{const t=sortTags((tags||[]).filter(x=>x!==skip)).sl
 
 /* ====================== biblioteca ====================== */
 let libState={q:'',cat:'Todas',tags:[]};
-function searchIndex(s){return s._ix||(s._ix=norm(s.t+' '+s.a+' '+(s.tags||[]).join(' ')+' '+(s.raw||[]).filter(l=>!isChordLine(l)).join(' ')))}
+function searchIndex(s){return s._ix||(s._ix=norm(s.t+' '+s.a+' '+(s.comp||'')+' '+(s.tags||[]).join(' ')+' '+(s.raw||[]).filter(l=>!isChordLine(l)).join(' ')))}
 function primaryGroup(s){if(s.c)return s.c;const t=sortTags(s.tags||[]);return t[0]||'Outros momentos'}
 function songRow(s,skip){return'<li><a href="#/m/'+encodeURIComponent(s.id)+'"><span class="t">'+esc(s.t)+(pendingSong(s)?'<span class="flag aval">em avaliação</span>':'')+(isAdmin()&&s.review&&s.review.length?'<span class="flag">conferir</span>':'')+'</span><span class="a">'+esc(s.a)+tagsHTML(s.tags,skip)+'</span><span class="k">'+esc(s.k)+'</span></a></li>'}
 function viewLibrary(){
@@ -112,7 +112,7 @@ function viewSong(id,q){
   let page=0,res=null;
   const save=()=>{if(item&&canEditSet(sl)){item.semi=st.semi;item.capo=st.capo;saveSets(sl)}else{songState[id]={semi:st.semi,capo:st.capo};store.set('songState',songState)}};
   view.innerHTML='<section class="song">'+
-    '<header class="shead" id="shead"><div class="shrow"><button class="back" aria-label="Voltar">'+IC.back+'</button><div class="st"><h1>'+esc(song.t)+'</h1><div class="by">'+esc(song.a||'')+(item?(song.a?', ':'')+'no repertório '+esc(sl.name):'')+'</div></div>'+
+    '<header class="shead" id="shead"><div class="shrow"><button class="back" aria-label="Voltar">'+IC.back+'</button><div class="st"><h1>'+esc(song.t)+'</h1><div class="by">'+esc(song.a||'')+(item?(song.a?', ':'')+'no repertório '+esc(sl.name):'')+'</div>'+(song.comp?'<div class="comp">Composição: '+esc(song.comp)+'</div>':'')+'</div>'+
     (item?'<div class="setnav"><button id="snp" aria-label="Música anterior do repertório"'+(idx>0?'':' disabled')+'>‹</button><span>'+(idx+1)+'/'+sl.items.length+'</span><button id="snn" aria-label="Próxima música do repertório"'+(idx<sl.items.length-1?'':' disabled')+'>›</button></div>':'')+
     '</div><div class="shctl" role="toolbar" aria-label="Controles da música">'+
       '<div class="pill"><button class="step" data-d="-1" aria-label="Baixar meio tom">−</button><button class="keybox" id="kb" aria-label="Escolher tom"></button><button class="step" data-d="1" aria-label="Subir meio tom">+</button></div>'+
@@ -182,7 +182,7 @@ function openEditor(song){
   const isNew=!song;const asSug=!!song&&!editsDirect(song);const s=song||{t:'',a:'',k:'',intro:'',raw:[],tags:[]};
   const sel=new Set(s.tags||[]);
   openModal('<h3>'+(isNew?'Nova música':asSug?'Sugerir correção':'Editar música')+'</h3>'+(isNew&&!isAdmin()?'<p class="msg">A música entra <b>em avaliação</b>: só você e os administradores a veem até ela ser validada.</p>':asSug?'<p class="msg">Esta música já foi validada. Sua alteração vai como <b>sugestão</b> para um administrador aprovar.</p>':'')+'<p class="hint">Acordes na linha de cima e letra na de baixo, alinhados pela coluna. Também aceita colar ChordPro, como <code>[G]Canto ao Se[D]nhor</code>.</p>'+
-    '<div class="grid2"><div class="field"><label for="ft">Título</label><input id="ft" value="'+esc(s.t)+'"></div><div class="field"><label for="fa">Artista ou comunidade</label><input id="fa" value="'+esc(s.a)+'"></div>'+
+    '<div class="grid2"><div class="field"><label for="ft">Título</label><input id="ft" value="'+esc(s.t)+'"></div><div class="field"><label for="fa">Artista ou comunidade</label><input id="fa" value="'+esc(s.a)+'"></div><div class="field"><label for="fc">Composição (quem escreveu)</label><input id="fc" value="'+esc(s.comp||'')+'" placeholder="ex.: Pe. Zezinho"></div>'+
     '<div class="field"><label for="fk">Tom</label><input id="fk" value="'+esc(s.k)+'" placeholder="Ex.: D, Em"></div><div class="field"><label for="fi">Intro</label><input id="fi" value="'+esc(s.intro)+'"></div></div>'+
     '<div class="field"><label>Rótulos (toque para marcar; pode marcar vários)</label><div id="cl"></div></div>'+
     '<div class="field"><label for="fr">Cifra</label><textarea id="fr" spellcheck="false">'+esc((s.raw||[]).join('\n'))+'</textarea></div>'+
@@ -194,7 +194,7 @@ function openEditor(song){
     $('#cx').onclick=closeModal;
     if($('#dl'))$('#dl').onclick=()=>askConfirm(pendingSong(song)?'Recusar “'+song.t+'”? A música é apagada junto com os rótulos novos que vieram com ela e sai dos repertórios.':'Excluir “'+song.t+'” do acervo de todos?',async()=>{try{if(pendingSong(song)){await rejectSong(song);closeModal()}else{const d=Object.assign({},song,{del:true});await be.saveSongs([d]);mergeSongs([Object.assign(d,{upd:new Date().toISOString()})])}location.hash='#/'}catch(e){toast(errMsg(e))}});
     $('#sv').onclick=async()=>{
-      const d={t:$('#ft').value.trim()||'Sem título',a:$('#fa').value.trim(),k:$('#fk').value.trim(),intro:$('#fi').value.trim(),raw:$('#fr').value.replace(/\t/g,'        ').split(/\r?\n/).map(l=>l.trimEnd()),tags:sortTags([...sel]),review:[]};
+      const d={t:$('#ft').value.trim()||'Sem título',a:$('#fa').value.trim(),comp:$('#fc').value.trim(),k:$('#fk').value.trim(),intro:$('#fi').value.trim(),raw:$('#fr').value.replace(/\t/g,'        ').split(/\r?\n/).map(l=>l.trimEnd()),tags:sortTags([...sel]),review:[]};
       const out=isNew?Object.assign({id:CSImport.slugify(d.t,new Set(cacheSongs.map(x=>x.id))),c:null,src:'Cadastro manual',isNew:true},d):Object.assign({},song,d);
       $('#sv').disabled=true;$('#sv').textContent='Salvando…';
       try{const r=await saveSongEdits([out]);closeModal();

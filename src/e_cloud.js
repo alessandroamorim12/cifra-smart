@@ -13,7 +13,7 @@ function linkSong(d){
   const first=(()=>{for(const l of raw)if(CSImport.isChordLine(l)){const m=/^([A-G][#b]?m?)/.exec(l.trim());if(m)return m[1]}const m=/^([A-G][#b]?m?)/.exec(intro);return m?m[1]:''})();
   const tr=/^([A-G][#b]?)/.exec(d.tom||'');const k=tr&&roots.has(tr[1])?d.tom:first;
   const note=[d.capo?'Capo na '+d.capo+'ª casa (Cifra Club)':'',d.tom&&k!==d.tom?'No Cifra Club: tom '+d.tom:''].filter(Boolean).join('; ');
-  return {title_full:d.titulo||'Sem título',a:d.artista||'',k,intro,note,raw,prop};
+  return {title_full:d.titulo||'Sem título',a:d.artista||'',comp:d.compositor||'',k,intro,note,raw,prop};
 }
 function viewUpload(){
   let items=[],audios=[];const global=new Set();
@@ -54,7 +54,7 @@ function viewUpload(){
       const tags=new Set(fileTags.concat(CSImport.tagsFromText(paren),paren?[]:CSImport.tagsFromText(base)).filter(t=>t!=='Adoração'||!paren));
       const match=CSImport.findMatch(it,SONGS);
       const lyric=it.raw.some(l=>l.trim()&&!CSImport.isChordLine(l));
-      items.push({file,fname,t:base,a:it.a,k:it.k,intro:it.intro,note:[it.note,paren&&!CSImport.tagsFromText(paren).length?paren:''].filter(Boolean).join('; '),raw:it.raw,prop:it.prop,tags,match,include:lyric,asNew:false,newId:CSImport.slugify(base,taken)});
+      items.push({file,fname,t:base,a:it.a,comp:it.comp||'',k:it.k,intro:it.intro,note:[it.note,paren&&!CSImport.tagsFromText(paren).length?paren:''].filter(Boolean).join('; '),raw:it.raw,prop:it.prop,tags,match,include:lyric,asNew:false,newId:CSImport.slugify(base,taken)});
     }
     $('#glob').hidden=false;draw();
   }
@@ -90,7 +90,7 @@ function viewUpload(){
     for(const x of inc){const tags=sortTags([...new Set([...x.tags,...g])]);
       if(x.match&&!x.asNew){const m=refs.get(x.match.id)||Object.assign({},x.match,{tags:[...(x.match.tags||[])]});for(const t of tags)if(!m.tags.includes(t))m.tags.push(t);m.tags=sortTags(m.tags);refs.set(m.id,m)}
       else{const review=[];if(x.prop>2)review.push('fonte proporcional no original: alinhamento recalculado');if(!x.k)review.push('tom não informado');
-        news.push({id:x.newId,t:x.t.trim()||'Sem título',a:x.a.trim(),k:x.k.trim(),intro:x.intro,note:x.note,raw:x.raw,tags:tags.length?tags:['Outros momentos'],c:null,review,src:x.fname,isNew:true})}}
+        news.push({id:x.newId,t:x.t.trim()||'Sem título',a:x.a.trim(),comp:x.comp||'',k:x.k.trim(),intro:x.intro,note:x.note,raw:x.raw,tags:tags.length?tags:['Outros momentos'],c:null,review,src:x.fname,isNew:true})}}
     const files=[...new Set(inc.map(x=>x.file).filter(Boolean))];
     const steps=files.length+(news.length?1:0)+(refs.size?1:0)+audios.filter(x=>x.sid).length;let done=0;const tick=()=>{done++;bar.style.width=Math.round(done/Math.max(1,steps)*100)+'%'};
     try{
@@ -112,6 +112,7 @@ async function viewAdmin(){
     '<h3 class="grp">Sugestões de correção</h3><div id="as" class="users"><p class="hint">Carregando…</p></div>'+
     '<h3 class="grp">Pessoas <small id="ucount"></small></h3><p class="hint">Quem cria conta já entra como <b>colaborador</b>: envia músicas e sugere correções (que passam pela avaliação) e monta e compartilha repertórios. <b>Administradores</b> validam músicas e aplicam sugestões. Só o <b>Administrador Master</b> muda o perfil das pessoas.</p>'+
     '<div class="search usearch"><input id="uq" type="search" placeholder="Buscar pessoa por nome ou e-mail" aria-label="Buscar pessoa" autocomplete="off"></div><div id="us" class="users"><p class="hint">Carregando…</p></div>'+
+    '<h3 class="grp">Compositores</h3><div id="cmp"></div>'+
     '<h3 class="grp">Acervo</h3><p class="hint">'+SONGS.filter(s=>!pendingSong(s)).length+' músicas validadas na nuvem. Para carregar o acervo inicial, escolha o arquivo <b>acervo-inicial.json</b> da pasta do projeto. Músicas que já existem não são sobrescritas.</p>'+
     '<div class="btns"><label class="btn gold">Importar acervo (.json)<input type="file" id="ia" accept=".json,application/json" hidden></label><button class="btn ghost" id="ea">Exportar cópia de segurança</button></div><div id="ip"></div></div>';
   $('#ia').onchange=e=>importAcervo(e.target.files[0]);
@@ -154,9 +155,35 @@ async function viewAdmin(){
     });
   };
   $('#uq').oninput=e=>{uq=e.target.value;draw()};
-  drawQueue();
+  drawQueue();drawComposers();
   try{list=await be.perfis();list.forEach(p=>PERFIS_CACHE[p.id]=p.nome||p.email||'');store.set('perfisNomes',PERFIS_CACHE);draw();drawQueue()}catch(e){$('#us').innerHTML='<p class="msg err">'+esc(errMsg(e))+'</p>'}
   try{sugs=await be.suggestions();drawSugs()}catch(e){$('#as').innerHTML='<p class="msg err">'+esc(errMsg(e))+'</p>'}
+}
+/* compositores: busca no Cifra Club em lotes, com progresso; o que não for encontrado pode ser preenchido à mão */
+let cmpBusy=false;
+function drawComposers(msg){
+  const box=$('#cmp');if(!box)return;
+  const all=SONGS.filter(s=>!pendingSong(s)),com=all.filter(s=>s.comp),sem=all.filter(s=>!s.comp);
+  box.innerHTML='<p class="hint"><b>'+com.length+'</b> de '+all.length+' músicas com compositor. A busca consulta a página de cada música no Cifra Club e traz quem compôs. Músicas novas importadas por link já chegam com essa informação.</p>'+
+    '<div class="btns"><button class="btn gold" id="cmp-go"'+(sem.length?'':' disabled')+'>Buscar compositores no Cifra Club</button>'+(sem.length?'<button class="btn" id="cmp-ver">Ver as '+sem.length+' sem compositor</button>':'')+'</div>'+
+    '<div class="prog" id="cmp-p" hidden><i></i></div><p class="hint" id="cmp-m">'+(msg||'')+'</p><ul class="list" id="cmp-l" hidden></ul>';
+  const go=$('#cmp-go',box);
+  if(go)go.onclick=async()=>{
+    go.disabled=true;cmpBusy=true;const p=$('#cmp-p',box),bar=$('i',p),m=$('#cmp-m',box);p.hidden=false;let achou=0,vistas=0,total=null,refazer=false,falhas=0;
+    try{
+      for(let k=0;k<200;k++){
+        let r;try{r=await be.findComposers(refazer)}catch(e){if(++falhas>2)throw e;await new Promise(ok=>setTimeout(ok,1500));continue}
+        falhas=0;const n=r.itens.length;vistas+=n;achou+=r.itens.filter(x=>x.compositor).length;
+        if(total==null)total=n+r.restantes;bar.style.width=Math.round(vistas/Math.max(1,total)*100)+'%';
+        m.textContent='Verificadas '+vistas+' de '+total+'. Compositor encontrado em '+achou+'.';
+        if(!r.restantes||!n){if(!refazer&&!n&&vistas===0){refazer=true;continue}break}
+      }
+      cmpBusy=false;await syncAll(true);
+      drawComposers('Busca concluída: compositor encontrado em '+achou+' de '+vistas+' músicas verificadas. As que faltam não estão no Cifra Club com esse título e artista; dá para preencher no Editar música.');
+    }catch(e){cmpBusy=false;go.disabled=false;m.textContent='A busca parou: '+errMsg(e)+'. Toque de novo para continuar de onde parou.'}
+  };
+  const ver=$('#cmp-ver',box);
+  if(ver)ver.onclick=()=>{const l=$('#cmp-l',box);l.hidden=!l.hidden;if(!l.hidden)l.innerHTML=sem.sort((a,b)=>a.t.localeCompare(b.t,'pt')).map(s=>'<li><a href="#/m/'+encodeURIComponent(s.id)+'"><span class="t">'+esc(s.t)+'</span><span class="a">'+esc(s.a||'sem artista')+'</span></a></li>').join('')};
 }
 async function importAcervo(f){
   if(!f)return;const ip=$('#ip');ip.innerHTML='<div class="prog"><i></i></div><p class="hint" id="ipt">Lendo arquivo…</p>';

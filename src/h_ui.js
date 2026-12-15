@@ -148,7 +148,7 @@ function pdfFooter(doc,left){
     doc.text('Cifra Smart'+(left?'  |  '+left:''),PM+(F.ic?15:0),PH-20);doc.text(i+' / '+n,PW-PM,PH-20,{align:'right'})}
 }
 const pdfName=s=>(String(s||'cifra').normalize('NFC').replace(/[^\p{L}\p{N} ._-]+/gu,' ').replace(/\s+/g,' ').trim()||'cifra')+'.pdf';
-function subOf(song,semi,capo,extra){return [song.a,'Tom '+keyName(song,semi),capo?'capo na '+capo+'ª casa':'',extra].filter(Boolean).join('  |  ')}
+function subOf(song,semi,capo,extra){return [song.a,song.comp?'Composição: '+song.comp:'','Tom '+keyName(song,semi),capo?'capo na '+capo+'ª casa':'',extra].filter(Boolean).join('  |  ')}
 
 async function songPdf(song,semi,capo){
   const doc=await newPdf();const L=pdfLayout(song,semi,capo,{title:song.t,sub:subOf(song,semi,capo)});
@@ -208,7 +208,7 @@ async function makeSongPdf(song,st){
 /* ====================== compartilhar uma música ====================== */
 /* cifra em texto: acordes transpostos nas mesmas colunas da letra */
 function songText(song,semi,capo){
-  const tf=chordFn(song,semi,capo);const out=[song.t,[song.a,'Tom '+keyName(song,semi),capo?'Capo na '+capo+'ª casa':''].filter(Boolean).join(' | '),''];
+  const tf=chordFn(song,semi,capo);const out=[song.t,[song.a,song.comp?'Composição: '+song.comp:'','Tom '+keyName(song,semi),capo?'Capo na '+capo+'ª casa':''].filter(Boolean).join(' | '),''];
   if(song.intro)out.push('Intro: '+tokCols(song.intro).map(t=>t.chord?tf(t.s):t.s).join(' '),'');
   for(const l of song.raw||[]){
     if(!isChordLine(l)){out.push(l.replace(/\s+$/,''));continue}

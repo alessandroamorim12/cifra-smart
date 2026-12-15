@@ -67,11 +67,11 @@ const tagOrder=t=>{const x=TAGS.find(g=>g.nome===t);return x?x.ordem:500};
 const sortTags=a=>a.slice().sort((x,y)=>tagOrder(x)-tagOrder(y)||x.localeCompare(y,'pt-BR'));
 
 /* ====================== banco (Supabase) ====================== */
-const toSong=r=>({id:r.id,t:r.titulo,a:r.artista||'',k:r.tom||'',intro:r.intro||'',note:r.nota||'',raw:r.cifra||[],tags:r.rotulos||[],c:r.categoria||null,review:r.revisar||[],src:r.origem||'',rev:r.rev,upd:r.atualizado_em,del:!!r.excluido,st:r.status||'aprovada',by:r.criado_por||null});
-const toRow=s=>({id:s.id,titulo:s.t,artista:s.a||'',tom:s.k||'',intro:s.intro||'',nota:s.note||'',cifra:s.raw||[],rotulos:s.tags||[],categoria:s.c||null,revisar:s.review||[],origem:s.src||null,excluido:!!s.del});
+const toSong=r=>({id:r.id,t:r.titulo,a:r.artista||'',comp:r.compositor||'',k:r.tom||'',intro:r.intro||'',note:r.nota||'',raw:r.cifra||[],tags:r.rotulos||[],c:r.categoria||null,review:r.revisar||[],src:r.origem||'',rev:r.rev,upd:r.atualizado_em,del:!!r.excluido,st:r.status||'aprovada',by:r.criado_por||null});
+const toRow=s=>({id:s.id,titulo:s.t,artista:s.a||'',compositor:s.comp||'',tom:s.k||'',intro:s.intro||'',nota:s.note||'',cifra:s.raw||[],rotulos:s.tags||[],categoria:s.c||null,revisar:s.review||[],origem:s.src||null,excluido:!!s.del});
 const toSet=r=>({id:r.id,name:r.nome,date:r.data,type:r.tipo,items:r.itens||[],owner:r.criado_por,upd:r.atualizado_em,del:!!r.excluido,token:r.token||null});
 const fromSet=s=>({id:s.id,nome:s.name,data:s.date||null,tipo:s.type||null,itens:s.items||[],excluido:!!s.del});
-const SUG_FIELDS=['titulo','artista','tom','intro','nota','cifra','rotulos','categoria'];
+const SUG_FIELDS=['titulo','artista','compositor','tom','intro','nota','cifra','rotulos','categoria'];
 const toSug=r=>({id:r.id,sid:r.musica_id,data:r.dados||{},by:r.autor,byName:r.autor_nome||'',at:r.criado_em});
 function makeBackend(){
   if(window.CS_TEST_BACKEND)return window.CS_TEST_BACKEND;
@@ -88,6 +88,7 @@ function makeBackend(){
     async signOut(){try{await sb.auth.signOut({scope:'local'})}catch(e){}try{Object.keys(localStorage).filter(k=>/^sb-.+-auth-token/.test(k)).forEach(k=>localStorage.removeItem(k))}catch(e){}},
     async reset(email){ok(await sb.auth.resetPasswordForEmail(email,{redirectTo:APP_URL}))},
     async newPassword(pw){ok(await sb.auth.updateUser({password:pw}))},
+    async findComposers(refazer){const {data,error}=await sb.functions.invoke('cs-compositores',{body:{lote:6,refazer:!!refazer}});if(error){let m=error.message;try{const j=await error.context.json();if(j&&j.erro)m=j.erro}catch(e){}throw new Error(m)}if(data&&data.erro)throw new Error(data.erro);return data},
     async importLink(url){const {data,error}=await sb.functions.invoke('cs-importar-link',{body:{url}});if(error){let m=error.message;try{const j=await error.context.json();if(j&&j.erro)m=j.erro}catch(e){}throw new Error(m)}if(data&&data.erro)throw new Error(data.erro);return data},
     async songIds(){return ok(await sb.from('cs_musicas').select('id').eq('excluido',false)).map(r=>r.id)},
     async entrar(nome){return ok(await sb.rpc('cs_entrar',{p_nome:nome||''}))},
@@ -158,6 +159,7 @@ async function syncAll(quiet){
     if(tags&&tags.length){TAGS=tags;store.set('tags',TAGS)}
     const r=(location.hash.slice(2).split('/')[0]||'');
     if(!quiet&&['','biblioteca','missa','r','offline'].includes(r.split('?')[0])&&$('#modal').hidden)route();
+    else if(r.split('?')[0]==='admin'&&$('#cmp')&&!cmpBusy)drawComposers();
   }catch(e){console.warn('sync',e)}
   syncing=false;
 }
@@ -461,7 +463,7 @@ const tagsHTML=(tags,skip)=>{const t=sortTags((tags||[]).filter(x=>x!==skip)).sl
 
 /* ====================== biblioteca ====================== */
 let libState={q:'',cat:'Todas',tags:[]};
-function searchIndex(s){return s._ix||(s._ix=norm(s.t+' '+s.a+' '+(s.tags||[]).join(' ')+' '+(s.raw||[]).filter(l=>!isChordLine(l)).join(' ')))}
+function searchIndex(s){return s._ix||(s._ix=norm(s.t+' '+s.a+' '+(s.comp||'')+' '+(s.tags||[]).join(' ')+' '+(s.raw||[]).filter(l=>!isChordLine(l)).join(' ')))}
 function primaryGroup(s){if(s.c)return s.c;const t=sortTags(s.tags||[]);return t[0]||'Outros momentos'}
 function songRow(s,skip){return'<li><a href="#/m/'+encodeURIComponent(s.id)+'"><span class="t">'+esc(s.t)+(pendingSong(s)?'<span class="flag aval">em avaliação</span>':'')+(isAdmin()&&s.review&&s.review.length?'<span class="flag">conferir</span>':'')+'</span><span class="a">'+esc(s.a)+tagsHTML(s.tags,skip)+'</span><span class="k">'+esc(s.k)+'</span></a></li>'}
 function viewLibrary(){
@@ -527,7 +529,7 @@ function viewSong(id,q){
   let page=0,res=null;
   const save=()=>{if(item&&canEditSet(sl)){item.semi=st.semi;item.capo=st.capo;saveSets(sl)}else{songState[id]={semi:st.semi,capo:st.capo};store.set('songState',songState)}};
   view.innerHTML='<section class="song">'+
-    '<header class="shead" id="shead"><div class="shrow"><button class="back" aria-label="Voltar">'+IC.back+'</button><div class="st"><h1>'+esc(song.t)+'</h1><div class="by">'+esc(song.a||'')+(item?(song.a?', ':'')+'no repertório '+esc(sl.name):'')+'</div></div>'+
+    '<header class="shead" id="shead"><div class="shrow"><button class="back" aria-label="Voltar">'+IC.back+'</button><div class="st"><h1>'+esc(song.t)+'</h1><div class="by">'+esc(song.a||'')+(item?(song.a?', ':'')+'no repertório '+esc(sl.name):'')+'</div>'+(song.comp?'<div class="comp">Composição: '+esc(song.comp)+'</div>':'')+'</div>'+
     (item?'<div class="setnav"><button id="snp" aria-label="Música anterior do repertório"'+(idx>0?'':' disabled')+'>‹</button><span>'+(idx+1)+'/'+sl.items.length+'</span><button id="snn" aria-label="Próxima música do repertório"'+(idx<sl.items.length-1?'':' disabled')+'>›</button></div>':'')+
     '</div><div class="shctl" role="toolbar" aria-label="Controles da música">'+
       '<div class="pill"><button class="step" data-d="-1" aria-label="Baixar meio tom">−</button><button class="keybox" id="kb" aria-label="Escolher tom"></button><button class="step" data-d="1" aria-label="Subir meio tom">+</button></div>'+
@@ -597,7 +599,7 @@ function openEditor(song){
   const isNew=!song;const asSug=!!song&&!editsDirect(song);const s=song||{t:'',a:'',k:'',intro:'',raw:[],tags:[]};
   const sel=new Set(s.tags||[]);
   openModal('<h3>'+(isNew?'Nova música':asSug?'Sugerir correção':'Editar música')+'</h3>'+(isNew&&!isAdmin()?'<p class="msg">A música entra <b>em avaliação</b>: só você e os administradores a veem até ela ser validada.</p>':asSug?'<p class="msg">Esta música já foi validada. Sua alteração vai como <b>sugestão</b> para um administrador aprovar.</p>':'')+'<p class="hint">Acordes na linha de cima e letra na de baixo, alinhados pela coluna. Também aceita colar ChordPro, como <code>[G]Canto ao Se[D]nhor</code>.</p>'+
-    '<div class="grid2"><div class="field"><label for="ft">Título</label><input id="ft" value="'+esc(s.t)+'"></div><div class="field"><label for="fa">Artista ou comunidade</label><input id="fa" value="'+esc(s.a)+'"></div>'+
+    '<div class="grid2"><div class="field"><label for="ft">Título</label><input id="ft" value="'+esc(s.t)+'"></div><div class="field"><label for="fa">Artista ou comunidade</label><input id="fa" value="'+esc(s.a)+'"></div><div class="field"><label for="fc">Composição (quem escreveu)</label><input id="fc" value="'+esc(s.comp||'')+'" placeholder="ex.: Pe. Zezinho"></div>'+
     '<div class="field"><label for="fk">Tom</label><input id="fk" value="'+esc(s.k)+'" placeholder="Ex.: D, Em"></div><div class="field"><label for="fi">Intro</label><input id="fi" value="'+esc(s.intro)+'"></div></div>'+
     '<div class="field"><label>Rótulos (toque para marcar; pode marcar vários)</label><div id="cl"></div></div>'+
     '<div class="field"><label for="fr">Cifra</label><textarea id="fr" spellcheck="false">'+esc((s.raw||[]).join('\n'))+'</textarea></div>'+
@@ -609,7 +611,7 @@ function openEditor(song){
     $('#cx').onclick=closeModal;
     if($('#dl'))$('#dl').onclick=()=>askConfirm(pendingSong(song)?'Recusar “'+song.t+'”? A música é apagada junto com os rótulos novos que vieram com ela e sai dos repertórios.':'Excluir “'+song.t+'” do acervo de todos?',async()=>{try{if(pendingSong(song)){await rejectSong(song);closeModal()}else{const d=Object.assign({},song,{del:true});await be.saveSongs([d]);mergeSongs([Object.assign(d,{upd:new Date().toISOString()})])}location.hash='#/'}catch(e){toast(errMsg(e))}});
     $('#sv').onclick=async()=>{
-      const d={t:$('#ft').value.trim()||'Sem título',a:$('#fa').value.trim(),k:$('#fk').value.trim(),intro:$('#fi').value.trim(),raw:$('#fr').value.replace(/\t/g,'        ').split(/\r?\n/).map(l=>l.trimEnd()),tags:sortTags([...sel]),review:[]};
+      const d={t:$('#ft').value.trim()||'Sem título',a:$('#fa').value.trim(),comp:$('#fc').value.trim(),k:$('#fk').value.trim(),intro:$('#fi').value.trim(),raw:$('#fr').value.replace(/\t/g,'        ').split(/\r?\n/).map(l=>l.trimEnd()),tags:sortTags([...sel]),review:[]};
       const out=isNew?Object.assign({id:CSImport.slugify(d.t,new Set(cacheSongs.map(x=>x.id))),c:null,src:'Cadastro manual',isNew:true},d):Object.assign({},song,d);
       $('#sv').disabled=true;$('#sv').textContent='Salvando…';
       try{const r=await saveSongEdits([out]);closeModal();
@@ -892,7 +894,7 @@ function viewTuner(){
 
 /* ====================== modal ====================== */
 function openModal(html,mount){const m=$('#modal');m.innerHTML='<div class="sheetbox" role="dialog" aria-modal="true"><span class="grab" aria-hidden="true"></span><button class="mclose" type="button" aria-label="Fechar">'+IC.close+'</button>'+html+'</div>';$('.mclose',m).onclick=closeModal;m.hidden=false;m.onclick=e=>{if(e.target===m)closeModal()};mount&&mount(m);const f=$('input,select,textarea,button',m);f&&f.focus&&f.focus({preventScroll:true})}
-function askConfirm(msg,yes,label){label=label||(String(msg).match(/^(Excluir|Recusar|Apagar tudo|Parar de compartilhar)/)||[])[1]||'Confirmar';openModal('<h3>Confirmar</h3><p>'+esc(msg)+'</p><div class="btns"><button class="btn gold" id="cy">'+esc(label)+'</button><button class="btn ghost" id="cn">Cancelar</button></div>',()=>{$('#cn').onclick=closeModal;$('#cy').onclick=()=>{closeModal();yes()}})}
+function askConfirm(msg,yes,label){label=label||(String(msg).match(/^(Excluir|Recusar|Apagar tudo|Parar de compartilhar)/)||[])[1]||'Confirmar';openModal('<h3>Confirmar</h3><p>'+esc(msg)+'</p><div class="btns"><button class="btn '+(/^(Excluir|Recusar|Apagar|Revogar|Parar)/.test(label)?'red':'gold')+'" id="cy">'+esc(label)+'</button><button class="btn ghost" id="cn">Cancelar</button></div>',()=>{$('#cn').onclick=closeModal;$('#cy').onclick=()=>{closeModal();yes()}})}
 function closeModal(){const m=$('#modal');if(!m.hidden){m.hidden=true;m.innerHTML=''}}
 
 /* ====================== Word para o data show ====================== */
@@ -972,7 +974,7 @@ function linkSong(d){
   const first=(()=>{for(const l of raw)if(CSImport.isChordLine(l)){const m=/^([A-G][#b]?m?)/.exec(l.trim());if(m)return m[1]}const m=/^([A-G][#b]?m?)/.exec(intro);return m?m[1]:''})();
   const tr=/^([A-G][#b]?)/.exec(d.tom||'');const k=tr&&roots.has(tr[1])?d.tom:first;
   const note=[d.capo?'Capo na '+d.capo+'ª casa (Cifra Club)':'',d.tom&&k!==d.tom?'No Cifra Club: tom '+d.tom:''].filter(Boolean).join('; ');
-  return {title_full:d.titulo||'Sem título',a:d.artista||'',k,intro,note,raw,prop};
+  return {title_full:d.titulo||'Sem título',a:d.artista||'',comp:d.compositor||'',k,intro,note,raw,prop};
 }
 function viewUpload(){
   let items=[],audios=[];const global=new Set();
@@ -1013,7 +1015,7 @@ function viewUpload(){
       const tags=new Set(fileTags.concat(CSImport.tagsFromText(paren),paren?[]:CSImport.tagsFromText(base)).filter(t=>t!=='Adoração'||!paren));
       const match=CSImport.findMatch(it,SONGS);
       const lyric=it.raw.some(l=>l.trim()&&!CSImport.isChordLine(l));
-      items.push({file,fname,t:base,a:it.a,k:it.k,intro:it.intro,note:[it.note,paren&&!CSImport.tagsFromText(paren).length?paren:''].filter(Boolean).join('; '),raw:it.raw,prop:it.prop,tags,match,include:lyric,asNew:false,newId:CSImport.slugify(base,taken)});
+      items.push({file,fname,t:base,a:it.a,comp:it.comp||'',k:it.k,intro:it.intro,note:[it.note,paren&&!CSImport.tagsFromText(paren).length?paren:''].filter(Boolean).join('; '),raw:it.raw,prop:it.prop,tags,match,include:lyric,asNew:false,newId:CSImport.slugify(base,taken)});
     }
     $('#glob').hidden=false;draw();
   }
@@ -1049,7 +1051,7 @@ function viewUpload(){
     for(const x of inc){const tags=sortTags([...new Set([...x.tags,...g])]);
       if(x.match&&!x.asNew){const m=refs.get(x.match.id)||Object.assign({},x.match,{tags:[...(x.match.tags||[])]});for(const t of tags)if(!m.tags.includes(t))m.tags.push(t);m.tags=sortTags(m.tags);refs.set(m.id,m)}
       else{const review=[];if(x.prop>2)review.push('fonte proporcional no original: alinhamento recalculado');if(!x.k)review.push('tom não informado');
-        news.push({id:x.newId,t:x.t.trim()||'Sem título',a:x.a.trim(),k:x.k.trim(),intro:x.intro,note:x.note,raw:x.raw,tags:tags.length?tags:['Outros momentos'],c:null,review,src:x.fname,isNew:true})}}
+        news.push({id:x.newId,t:x.t.trim()||'Sem título',a:x.a.trim(),comp:x.comp||'',k:x.k.trim(),intro:x.intro,note:x.note,raw:x.raw,tags:tags.length?tags:['Outros momentos'],c:null,review,src:x.fname,isNew:true})}}
     const files=[...new Set(inc.map(x=>x.file).filter(Boolean))];
     const steps=files.length+(news.length?1:0)+(refs.size?1:0)+audios.filter(x=>x.sid).length;let done=0;const tick=()=>{done++;bar.style.width=Math.round(done/Math.max(1,steps)*100)+'%'};
     try{
@@ -1071,6 +1073,7 @@ async function viewAdmin(){
     '<h3 class="grp">Sugestões de correção</h3><div id="as" class="users"><p class="hint">Carregando…</p></div>'+
     '<h3 class="grp">Pessoas <small id="ucount"></small></h3><p class="hint">Quem cria conta já entra como <b>colaborador</b>: envia músicas e sugere correções (que passam pela avaliação) e monta e compartilha repertórios. <b>Administradores</b> validam músicas e aplicam sugestões. Só o <b>Administrador Master</b> muda o perfil das pessoas.</p>'+
     '<div class="search usearch"><input id="uq" type="search" placeholder="Buscar pessoa por nome ou e-mail" aria-label="Buscar pessoa" autocomplete="off"></div><div id="us" class="users"><p class="hint">Carregando…</p></div>'+
+    '<h3 class="grp">Compositores</h3><div id="cmp"></div>'+
     '<h3 class="grp">Acervo</h3><p class="hint">'+SONGS.filter(s=>!pendingSong(s)).length+' músicas validadas na nuvem. Para carregar o acervo inicial, escolha o arquivo <b>acervo-inicial.json</b> da pasta do projeto. Músicas que já existem não são sobrescritas.</p>'+
     '<div class="btns"><label class="btn gold">Importar acervo (.json)<input type="file" id="ia" accept=".json,application/json" hidden></label><button class="btn ghost" id="ea">Exportar cópia de segurança</button></div><div id="ip"></div></div>';
   $('#ia').onchange=e=>importAcervo(e.target.files[0]);
@@ -1113,9 +1116,35 @@ async function viewAdmin(){
     });
   };
   $('#uq').oninput=e=>{uq=e.target.value;draw()};
-  drawQueue();
+  drawQueue();drawComposers();
   try{list=await be.perfis();list.forEach(p=>PERFIS_CACHE[p.id]=p.nome||p.email||'');store.set('perfisNomes',PERFIS_CACHE);draw();drawQueue()}catch(e){$('#us').innerHTML='<p class="msg err">'+esc(errMsg(e))+'</p>'}
   try{sugs=await be.suggestions();drawSugs()}catch(e){$('#as').innerHTML='<p class="msg err">'+esc(errMsg(e))+'</p>'}
+}
+/* compositores: busca no Cifra Club em lotes, com progresso; o que não for encontrado pode ser preenchido à mão */
+let cmpBusy=false;
+function drawComposers(msg){
+  const box=$('#cmp');if(!box)return;
+  const all=SONGS.filter(s=>!pendingSong(s)),com=all.filter(s=>s.comp),sem=all.filter(s=>!s.comp);
+  box.innerHTML='<p class="hint"><b>'+com.length+'</b> de '+all.length+' músicas com compositor. A busca consulta a página de cada música no Cifra Club e traz quem compôs. Músicas novas importadas por link já chegam com essa informação.</p>'+
+    '<div class="btns"><button class="btn gold" id="cmp-go"'+(sem.length?'':' disabled')+'>Buscar compositores no Cifra Club</button>'+(sem.length?'<button class="btn" id="cmp-ver">Ver as '+sem.length+' sem compositor</button>':'')+'</div>'+
+    '<div class="prog" id="cmp-p" hidden><i></i></div><p class="hint" id="cmp-m">'+(msg||'')+'</p><ul class="list" id="cmp-l" hidden></ul>';
+  const go=$('#cmp-go',box);
+  if(go)go.onclick=async()=>{
+    go.disabled=true;cmpBusy=true;const p=$('#cmp-p',box),bar=$('i',p),m=$('#cmp-m',box);p.hidden=false;let achou=0,vistas=0,total=null,refazer=false,falhas=0;
+    try{
+      for(let k=0;k<200;k++){
+        let r;try{r=await be.findComposers(refazer)}catch(e){if(++falhas>2)throw e;await new Promise(ok=>setTimeout(ok,1500));continue}
+        falhas=0;const n=r.itens.length;vistas+=n;achou+=r.itens.filter(x=>x.compositor).length;
+        if(total==null)total=n+r.restantes;bar.style.width=Math.round(vistas/Math.max(1,total)*100)+'%';
+        m.textContent='Verificadas '+vistas+' de '+total+'. Compositor encontrado em '+achou+'.';
+        if(!r.restantes||!n){if(!refazer&&!n&&vistas===0){refazer=true;continue}break}
+      }
+      cmpBusy=false;await syncAll(true);
+      drawComposers('Busca concluída: compositor encontrado em '+achou+' de '+vistas+' músicas verificadas. As que faltam não estão no Cifra Club com esse título e artista; dá para preencher no Editar música.');
+    }catch(e){cmpBusy=false;go.disabled=false;m.textContent='A busca parou: '+errMsg(e)+'. Toque de novo para continuar de onde parou.'}
+  };
+  const ver=$('#cmp-ver',box);
+  if(ver)ver.onclick=()=>{const l=$('#cmp-l',box);l.hidden=!l.hidden;if(!l.hidden)l.innerHTML=sem.sort((a,b)=>a.t.localeCompare(b.t,'pt')).map(s=>'<li><a href="#/m/'+encodeURIComponent(s.id)+'"><span class="t">'+esc(s.t)+'</span><span class="a">'+esc(s.a||'sem artista')+'</span></a></li>').join('')};
 }
 async function importAcervo(f){
   if(!f)return;const ip=$('#ip');ip.innerHTML='<div class="prog"><i></i></div><p class="hint" id="ipt">Lendo arquivo…</p>';
@@ -1451,7 +1480,7 @@ function viewImportSet(){
           if(!sg)continue;
           const [base,paren]=CSImport.splitTitle(sg.title_full||e.label);
           const tags=new Set(CSImport.tagsFromText(paren).concat(tag?[tag]:[]));
-          const s={id:CSImport.slugify(base,taken),t:base,a:sg.a||e.artist||'',k:sg.k||'',intro:sg.intro||'',note:sg.note||'',raw:sg.raw,tags:sortTags([...tags]),review:[],c:null,src:'Importado com o repertório “'+name+'”',isNew:true};
+          const s={id:CSImport.slugify(base,taken),t:base,a:sg.a||e.artist||'',comp:sg.comp||'',k:sg.k||'',intro:sg.intro||'',note:sg.note||'',raw:sg.raw,tags:sortTags([...tags]),review:[],c:null,src:'Importado com o repertório “'+name+'”',isNew:true};
           news.push(s);sid=s.id;
         }else if(tag&&canEdit()){
           const s=updates.get(sid)||byId.get(sid);
@@ -1675,7 +1704,7 @@ function pdfFooter(doc,left){
     doc.text('Cifra Smart'+(left?'  |  '+left:''),PM+(F.ic?15:0),PH-20);doc.text(i+' / '+n,PW-PM,PH-20,{align:'right'})}
 }
 const pdfName=s=>(String(s||'cifra').normalize('NFC').replace(/[^\p{L}\p{N} ._-]+/gu,' ').replace(/\s+/g,' ').trim()||'cifra')+'.pdf';
-function subOf(song,semi,capo,extra){return [song.a,'Tom '+keyName(song,semi),capo?'capo na '+capo+'ª casa':'',extra].filter(Boolean).join('  |  ')}
+function subOf(song,semi,capo,extra){return [song.a,song.comp?'Composição: '+song.comp:'','Tom '+keyName(song,semi),capo?'capo na '+capo+'ª casa':'',extra].filter(Boolean).join('  |  ')}
 
 async function songPdf(song,semi,capo){
   const doc=await newPdf();const L=pdfLayout(song,semi,capo,{title:song.t,sub:subOf(song,semi,capo)});
@@ -1735,7 +1764,7 @@ async function makeSongPdf(song,st){
 /* ====================== compartilhar uma música ====================== */
 /* cifra em texto: acordes transpostos nas mesmas colunas da letra */
 function songText(song,semi,capo){
-  const tf=chordFn(song,semi,capo);const out=[song.t,[song.a,'Tom '+keyName(song,semi),capo?'Capo na '+capo+'ª casa':''].filter(Boolean).join(' | '),''];
+  const tf=chordFn(song,semi,capo);const out=[song.t,[song.a,song.comp?'Composição: '+song.comp:'','Tom '+keyName(song,semi),capo?'Capo na '+capo+'ª casa':''].filter(Boolean).join(' | '),''];
   if(song.intro)out.push('Intro: '+tokCols(song.intro).map(t=>t.chord?tf(t.s):t.s).join(' '),'');
   for(const l of song.raw||[]){
     if(!isChordLine(l)){out.push(l.replace(/\s+$/,''));continue}
@@ -1827,7 +1856,7 @@ async function rejectSong(song){
 }
 /* sugestão de correção: mostra o que muda antes de aplicar */
 function sugDiff(s,g){
-  const cur=toRow(s),d=g.data,lab={titulo:'Título',artista:'Artista',tom:'Tom',intro:'Intro',nota:'Observação',rotulos:'Rótulos',categoria:'Categoria'};
+  const cur=toRow(s),d=g.data,lab={titulo:'Título',artista:'Artista',compositor:'Composição',tom:'Tom',intro:'Intro',nota:'Observação',rotulos:'Rótulos',categoria:'Categoria'};
   const out=[];
   for(const k of Object.keys(lab)){const a=Array.isArray(cur[k])?cur[k].join(', '):(cur[k]||''),b=Array.isArray(d[k])?d[k].join(', '):(d[k]||'');if(a!==b)out.push('<li><b>'+lab[k]+':</b> <s>'+esc(a||'(vazio)')+'</s> → '+esc(b||'(vazio)')+'</li>')}
   const ca=(cur.cifra||[]).join('\n'),cb=(d.cifra||[]).join('\n');
@@ -1837,7 +1866,7 @@ function sugDiff(s,g){
 }
 function openSuggestion(g,after){
   const s=byId.get(g.sid);if(!s){toast('A música desta sugestão não existe mais');return}
-  const d=g.data;const n=Object.assign({},s,{t:d.titulo||s.t,a:d.artista||'',k:d.tom||'',intro:d.intro||'',note:d.nota||'',raw:d.cifra||s.raw,tags:d.rotulos||[],c:d.categoria||null});
+  const d=g.data;const n=Object.assign({},s,{t:d.titulo||s.t,a:d.artista||'',comp:d.compositor!=null?d.compositor:(s.comp||''),k:d.tom||'',intro:d.intro||'',note:d.nota||'',raw:d.cifra||s.raw,tags:d.rotulos||[],c:d.categoria||null});
   const sheet=x=>'<div class="prevwrap"><div class="prevhd"><b>'+esc(x.t)+'</b>'+(x.k?' <span class="pill">Tom '+esc(x.k)+'</span>':'')+(x.a?'<small>'+esc(x.a)+'</small>':'')+'</div><div class="sheet scroll prev">'+songHTML(x,0,0)+'</div></div>';
   openModal(mHead('Sugestão de correção',s.t+(g.byName?', enviada por '+g.byName:''))+
     '<div class="chips segs" role="tablist"><button class="chip on" data-tab="nova" role="tab">Como vai ficar</button><button class="chip" data-tab="atual" role="tab">Versão atual</button><button class="chip" data-tab="dif" role="tab">O que mudou</button></div>'+

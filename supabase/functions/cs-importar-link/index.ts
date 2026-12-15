@@ -1,5 +1,5 @@
-// Cifra Smart: busca uma cifra do Cifra Club pelo link e devolve título, artista, tom e texto.
-// Só atende usuários com cadastro aprovado (checado via cs_aprovado); cadastrar música nova continua exigindo editor.
+// Cifra Smart: busca uma cifra do Cifra Club pelo link e devolve título, artista, compositor, tom e texto.
+// Só atende usuários com cadastro ativo (checado via cs_aprovado).
 import { createClient } from "npm:@supabase/supabase-js@2";
 
 const CORS = {
@@ -28,20 +28,26 @@ function parse(html: string) {
     .replace(/<\/div>\s*<div[^>]*>/gi, "")
     .replace(/<br\s*\/?>/gi, "\n")
     .replace(/<[^>]+>/g, "")
-    .replace(/[\u200b\u200c\u200d\ufeff]/g, "");
+    .replace(/[​‌‍﻿]/g, "");
   text = decode(text).replace(/\r/g, "").replace(/\t/g, "        ");
   text = text.split("\n").map((l) => l.replace(/\s+$/, ""))
     .filter((l) => !/^\s*[A-Ga-g][#b]?\|.*$/.test(l) && !/^\s*\[Tab\b/i.test(l) && !/^\s*Parte \d+ de \d+\s*$/i.test(l))
     .join("\n").replace(/\n{3,}/g, "\n\n").replace(/^\n+|\n+$/g, "");
 
-  let titulo = "", artista = "";
+  let titulo = "", artista = "", compositor = "";
   for (const m of html.matchAll(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/g)) {
     try {
       const d = JSON.parse(m[1]);
       const list = Array.isArray(d) ? d : [d];
       for (const x of list) {
         const types = ([] as string[]).concat(x["@type"] || []);
-        if (types.includes("MusicComposition") && x.name && !titulo) titulo = x.name;
+        if (types.includes("MusicComposition")) {
+          if (x.name && !titulo) titulo = x.name;
+          if (x.composer && !compositor) {
+            const names = ([] as any[]).concat(x.composer).map((c) => (typeof c === "string" ? c : c && c.name) || "").map((n: string) => decode(n).trim()).filter(Boolean);
+            compositor = [...new Set(names)].join(", ");
+          }
+        }
         if (x.byArtist && x.byArtist.name && !artista) artista = x.byArtist.name;
       }
     } catch (_) { /* ignora bloco inválido */ }
@@ -59,7 +65,7 @@ function parse(html: string) {
   const tom = tomM ? decode(tomM[1]).trim() : "";
   const capoV = html.match(/>Capotraste<\/p>[\s\S]{0,600}?<p[^>]*>([^<]+)<\/p>/i);
   const capoM = capoV && capoV[1].match(/(\d{1,2})/);
-  return { titulo, artista, tom, capo: capoM ? +capoM[1] : 0, texto: text };
+  return { titulo, artista, compositor, tom, capo: capoM ? +capoM[1] : 0, texto: text };
 }
 
 /* página sem cifra (lista, repertório, artista): devolve os links de músicas na ordem em que aparecem */
@@ -96,7 +102,7 @@ Deno.serve(async (req: Request) => {
       global: { headers: { Authorization: auth } },
     });
     const { data: pode, error: e1 } = await sb.rpc("cs_aprovado");
-    if (e1 || !pode) return json({ erro: "Só pessoas com cadastro aprovado podem importar por link." }, 403);
+    if (e1 || !pode) return json({ erro: "Só pessoas com cadastro ativo podem importar por link." }, 403);
 
     const { url } = await req.json().catch(() => ({ url: "" }));
     let u: URL;
