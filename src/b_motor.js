@@ -12,7 +12,8 @@ function keyInfo(k){const m=/^\s*([A-G])([#b]?)(m(?!aj))?/.exec(k||'');return m?
 const FLAT_MAJ=new Set([5,10,3,8,1]), FLAT_MIN=new Set([2,7,0,5,10,3]);
 function useFlats(pc,minor){if(prefs.acc==='sharp')return false;if(prefs.acc==='flat')return true;return (minor?FLAT_MIN:FLAT_MAJ).has(mod(pc));}
 const noteName=(pc,flat)=>(flat?FL:SH)[mod(pc)];
-function keyName(song,semi){const k=keyInfo(song.k);if(!k)return song.k||'?';return noteName(k.pc+semi,useFlats(k.pc+semi,k.minor))+(k.minor?'m':'');}
+/* song.k = tom das formas escritas; song.capo = casa do capotraste da cifra original. O tom que soa é k + capo. */
+function keyName(song,semi){const k=keyInfo(song.k);if(!k)return song.k||'?';const p=k.pc+(song.capo||0)+semi;return noteName(p,useFlats(p,k.minor))+(k.minor?'m':'');}
 const CH_PARTS=/^(\(?)([A-G][#b]?)(.*?)(?:\/([A-G][#b]?))?(\)?)$/;
 function trChord(sym,semi,flat){const m=CH_PARTS.exec(sym);if(!m)return sym;const[,o,r,suf,bass,c]=m;return o+noteName(PC[r]+semi,flat)+suf+(bass?'/'+noteName(PC[bass]+semi,flat):'')+c;}
 function intlSuf(s){
@@ -24,7 +25,7 @@ function intlSuf(s){
 }
 function intl(sym){const m=CH_PARTS.exec(sym);if(!m)return sym;const[,o,r,suf,bass,c]=m;return o+r+intlSuf(suf)+(bass?'/'+bass:'')+c;}
 function chordFn(song,semi,capo){
-  const k=keyInfo(song.k)||{pc:0,minor:false};const shift=semi-capo;const flat=useFlats(k.pc+shift,k.minor);
+  const k=keyInfo(song.k)||{pc:0,minor:false};const shift=semi-capo+(song.capo||0);const flat=useFlats(k.pc+shift,k.minor);
   const respell=shift!==0||prefs.acc!=='auto';
   return s=>{let x=respell?trChord(s,shift,flat):s;if(prefs.notation==='int')x=intl(x);return x;};
 }
@@ -39,11 +40,34 @@ function shapeCost(sym,shift){
 function songChords(song){const out=[];for(const l of (song.raw||[]).concat(song.intro?[song.intro]:[]))if(isChordLine(l))for(const t of l.trim().split(/\s+/))if(CHORD_RE.test(t))out.push(t);return out;}
 function suggestCapo(song,semi){
   const ch=songChords(song);if(!ch.length)return null;
-  const score=c=>{let cost=0;for(const s of ch)cost+=shapeCost(s,semi-c);return cost/ch.length+c*.1};
+  const c0=song.capo||0;const score=c=>{let cost=0;for(const s of ch)cost+=shapeCost(s,semi-c+c0);return cost/ch.length+c*.1};
   const base=score(0);let best={capo:0,cost:base};
   for(let c=1;c<=5;c++){const v=score(c);if(v<best.cost-1e-9)best={capo:c,cost:v}}
   return best.capo&&base-best.cost<.3?{capo:0,cost:base}:best;
 }
+
+/* ====================== capotraste escrito na cifra ====================== */
+/* "Capo na 2ª casa", "Capotraste: 3", "capo 5ª casa – Tom C", "(capo 2)" */
+const CAPO_RE=/\bcapo(?:traste)?\b\s*(?:na|no|em|:|-|–)?\s*(\d{1,2})\s*(?:ª|a|º|°)?\s*(?:casa|traste)?|\b(\d{1,2})\s*(?:ª|a|º|°)\s*casa\b/i;
+function capoIn(text){const m=CAPO_RE.exec(String(text||''));if(!m)return 0;const n=+(m[1]||m[2]);return n>=1&&n<=11&&/capo/i.test(text)?n:0}
+function firstShape(raw,intro){for(const l of [intro||''].concat(raw||[]))if(l&&isChordLine(l)){const t=l.trim().split(/\s+/).find(x=>CHORD_RE.test(x));const m=t&&/^\(?([A-G][#b]?)(m(?!aj))?/.exec(t);if(m)return{pc:PC[m[1]],minor:!!m[2]}}return null}
+/* acha o capotraste na observação ou nas primeiras linhas e decide o tom das formas escritas.
+   Regra: se o tom declarado bate com os acordes, ele é o das formas; se bate com acordes + capo, ele é o que soa. */
+function applyCapo(x,declaredCapo,forma){
+  let capo=+declaredCapo||0;const raw=(x.raw||[]).slice();
+  if(!capo&&capoIn(x.note)){capo=capoIn(x.note);x.note=String(x.note).replace(/[^;]*capo[^;]*;?\s*/i,'').trim().replace(/;$/,'')}
+  if(!capo)for(let i=0;i<Math.min(raw.length,14);i++){const l=raw[i];if(l&&l.trim().length<70&&!isChordLine(l)&&capoIn(l)){capo=capoIn(l);raw.splice(i,1);if(i<raw.length&&!raw[i].trim()&&(i===0||!raw[i-1].trim()))raw.splice(i,1);break}}
+  x.raw=raw;x.capo=capo;
+  if(!capo)return x;
+  if(forma){x.k=forma;return x}
+  const d=keyInfo(x.k),g=firstShape(raw,x.intro);
+  const nm=(pc,minor)=>noteName(pc,useFlats(pc,minor))+(minor?'m':'');
+  if(!d){if(g)x.k=nm(g.pc,g.minor);return x}
+  if(g&&g.pc===d.pc)return x;
+  x.k=g&&mod(d.pc-capo)===g.pc?nm(g.pc,g.minor):nm(d.pc-capo,d.minor);
+  return x;
+}
+const soundsIn=(k,capo)=>{const i=keyInfo(k);return i?noteName(i.pc+(+capo||0),useFlats(i.pc+(+capo||0),i.minor))+(i.minor?'m':''):''};
 
 /* ====================== cifra: texto -> estrutura ====================== */
 const SEC_RE=/^\s*\[?\s*(refr[aã]o|ponte|pr[eé][- ]?refr[aã]o|intro|final|fim|solo|coro|estrofe|verso|interl[uú]dio|parte\s*\d+)\b[^a-zà-ú]*\]?\s*:?\s*$/i;
@@ -209,14 +233,15 @@ function screenOpts(w,h){
 function keyChoices(song){const k=keyInfo(song.k);if(!k)return[];const out=[];for(let s=-5;s<=6;s++)out.push({semi:s,name:keyName(song,s)});return out}
 function pickKey(song,st,done){
   const ch=keyChoices(song);if(!ch.length){toast('Tom original não reconhecido');return}
-  openModal('<h3>Escolher tom</h3><p class="hint">Original: '+esc(song.k)+'</p>'+ch.map(c=>'<button class="opt'+(c.semi===st.semi?' on':'')+'" data-s="'+c.semi+'"><span>'+esc(c.name)+'</span><small>'+(c.semi===0?'original':(c.semi>0?'+':'')+c.semi+' semitom'+(Math.abs(c.semi)>1?'s':''))+'</small></button>').join(''),
+  openModal('<h3>Escolher tom</h3><p class="hint">Original: '+esc(keyName(song,0))+(song.capo?' (capo na '+song.capo+'ª casa, formas de '+esc(song.k)+')':'')+'</p>'+ch.map(c=>'<button class="opt'+(c.semi===st.semi?' on':'')+'" data-s="'+c.semi+'"><span>'+esc(c.name)+'</span><small>'+(c.semi===0?'original':(c.semi>0?'+':'')+c.semi+' semitom'+(Math.abs(c.semi)>1?'s':''))+'</small></button>').join(''),
     m=>$$('.opt',m).forEach(b=>b.onclick=()=>{st.semi=+b.dataset.s;closeModal();done()}));
 }
 function pickCapo(song,st,done){
   const sug=suggestCapo(song,st.semi);
   let h='<h3>Capotraste</h3>';
   if(sug)h+='<p class="hint">Sugestão para o tom '+esc(keyName(song,st.semi))+': <b style="color:var(--ouro)">capo '+sug.capo+'</b>, formas de '+esc(keyName(song,st.semi-sug.capo))+'.</p>';
-  for(let c=0;c<=7;c++)h+='<button class="opt'+(c===st.capo?' on':'')+'" data-c="'+c+'"><span>'+(c?'Capo '+c:'Sem capo')+'</span><small>formas de '+esc(keyName(song,st.semi-c))+(sug&&sug.capo===c?', sugerido':'')+'</small></button>';
+  if(song.capo)h+='<p class="hint">A cifra original usa <b>capo na '+song.capo+'ª casa</b> (formas de '+esc(song.k)+').</p>';
+  for(let c=0;c<=9;c++)h+='<button class="opt'+(c===st.capo?' on':'')+'" data-c="'+c+'"><span>'+(c?'Capo '+c:'Sem capo')+'</span><small>formas de '+esc(keyName(song,st.semi-c))+(sug&&sug.capo===c?', sugerido':'')+'</small></button>';
   openModal(h,m=>$$('.opt',m).forEach(b=>b.onclick=()=>{st.capo=+b.dataset.c;closeModal();done()}));
 }
 /* modo noturno: automático (segue o aparelho), claro ou noturno */

@@ -160,6 +160,7 @@ function viewImportSet(){
           const s=updates.get(sid)||byId.get(sid);
           if(s&&!(s.tags||[]).includes(tag))updates.set(sid,Object.assign({},s,{tags:sortTags((s.tags||[]).concat(tag))}));
         }
+        capo=((byId.get(sid)||sg||{}).capo)||0;
         items.push({sid,semi:0,capo,note});
       }
       let sugN=0;

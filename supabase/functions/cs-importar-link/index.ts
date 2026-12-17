@@ -60,12 +60,17 @@ function parse(html: string) {
     const t = html.match(/<title>([^<]*)<\/title>/i);
     if (t) { const p = decode(t[1]).split(" - "); if (p.length >= 3) artista = p[1].trim(); }
   }
-  const tomM = html.match(/<span>\s*Tom(?:<!-- -->)?\s*:\s*<\/span>\s*<button[^>]*>([^<]+)<\/button>/i)
+  const tomM = html.match(/<span>\s*Tom(?:<!-- -->)?\s*:\s*<\/span>\s*<button[^>]*>([^<]+)/i)
     || html.match(/id="cifra_tom"[^>]*>[\s\S]*?<a[^>]*>([^<]+)<\/a>/i);
   const tom = tomM ? decode(tomM[1]).trim() : "";
+  // com capotraste o Cifra Club mostra o tom que soa e, entre parênteses, a forma dos acordes escritos
+  const formaM = html.match(/\(com forma de\s*(?:<!--\s*-->)?\s*([A-G][#b]?m?)\s*\)/i) || html.match(/forma dos acordes no tom de\s*([A-G][#b]?m?)/i);
+  const forma = formaM ? formaM[1] : "";
+  const ytM = html.match(/youtubeID\\?"\s*:\s*\\?"([A-Za-z0-9_-]{11})/);
+  const video = ytM ? ytM[1] : "";
   const capoV = html.match(/>Capotraste<\/p>[\s\S]{0,600}?<p[^>]*>([^<]+)<\/p>/i);
   const capoM = capoV && capoV[1].match(/(\d{1,2})/);
-  return { titulo, artista, compositor, tom, capo: capoM ? +capoM[1] : 0, texto: text };
+  return { titulo, artista, compositor, tom, forma, capo: capoM ? +capoM[1] : 0, video, texto: text };
 }
 
 /* página sem cifra (lista, repertório, artista): devolve os links de músicas na ordem em que aparecem */

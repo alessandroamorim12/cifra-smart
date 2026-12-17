@@ -66,11 +66,13 @@ const tagOrder=t=>{const x=TAGS.find(g=>g.nome===t);return x?x.ordem:500};
 const sortTags=a=>a.slice().sort((x,y)=>tagOrder(x)-tagOrder(y)||x.localeCompare(y,'pt-BR'));
 
 /* ====================== banco (Supabase) ====================== */
-const toSong=r=>({id:r.id,t:r.titulo,a:r.artista||'',comp:r.compositor||'',k:r.tom||'',intro:r.intro||'',note:r.nota||'',raw:r.cifra||[],tags:r.rotulos||[],c:r.categoria||null,review:r.revisar||[],src:r.origem||'',rev:r.rev,upd:r.atualizado_em,del:!!r.excluido,st:r.status||'aprovada',by:r.criado_por||null});
-const toRow=s=>({id:s.id,titulo:s.t,artista:s.a||'',compositor:s.comp||'',tom:s.k||'',intro:s.intro||'',nota:s.note||'',cifra:s.raw||[],rotulos:s.tags||[],categoria:s.c||null,revisar:s.review||[],origem:s.src||null,excluido:!!s.del});
+const toSong=r=>({id:r.id,t:r.titulo,a:r.artista||'',comp:r.compositor||'',capo:r.capo||0,video:r.video||'',k:r.tom||'',intro:r.intro||'',note:r.nota||'',raw:r.cifra||[],tags:r.rotulos||[],c:r.categoria||null,review:r.revisar||[],src:r.origem||'',rev:r.rev,upd:r.atualizado_em,del:!!r.excluido,st:r.status||'aprovada',by:r.criado_por||null});
+const toRow=s=>({id:s.id,titulo:s.t,artista:s.a||'',compositor:s.comp||'',capo:+s.capo||0,video:s.video||null,tom:s.k||'',intro:s.intro||'',nota:s.note||'',cifra:s.raw||[],rotulos:s.tags||[],categoria:s.c||null,revisar:s.review||[],origem:s.src||null,excluido:!!s.del});
 const toSet=r=>({id:r.id,name:r.nome,date:r.data,type:r.tipo,items:r.itens||[],owner:r.criado_por,upd:r.atualizado_em,del:!!r.excluido,token:r.token||null});
 const fromSet=s=>({id:s.id,nome:s.name,data:s.date||null,tipo:s.type||null,itens:s.items||[],excluido:!!s.del});
-const SUG_FIELDS=['titulo','artista','compositor','tom','intro','nota','cifra','rotulos','categoria'];
+const SUG_FIELDS=['titulo','artista','compositor','capo','video','tom','intro','nota','cifra','rotulos','categoria'];
+const toTopic=r=>({id:r.id,by:r.autor,byName:r.autor_nome||'',tipo:r.tipo,t:r.titulo,txt:r.texto||'',sit:r.situacao,resp:r.resposta||'',hid:!!r.oculto,votes:r.votos||0,ncom:r.comentarios||0,at:r.criado_em,upd:r.atualizado_em});
+const toComment=r=>({id:r.id,tid:r.topico_id,by:r.autor,byName:r.autor_nome||'',txt:r.texto,hid:!!r.oculto,at:r.criado_em});
 const toSug=r=>({id:r.id,sid:r.musica_id,data:r.dados||{},by:r.autor,byName:r.autor_nome||'',at:r.criado_em});
 function makeBackend(){
   if(window.CS_TEST_BACKEND)return window.CS_TEST_BACKEND;
@@ -88,6 +90,8 @@ function makeBackend(){
     async reset(email){ok(await sb.auth.resetPasswordForEmail(email,{redirectTo:APP_URL}))},
     async newPassword(pw){ok(await sb.auth.updateUser({password:pw}))},
     async findComposers(refazer){const {data,error}=await sb.functions.invoke('cs-compositores',{body:{lote:6,refazer:!!refazer}});if(error){let m=error.message;try{const j=await error.context.json();if(j&&j.erro)m=j.erro}catch(e){}throw new Error(m)}if(data&&data.erro)throw new Error(data.erro);return data},
+    async findVideo(id,trocar){const {data,error}=await sb.functions.invoke('cs-midia',{body:{id,trocar:!!trocar}});if(error){let m=error.message;try{const j=await error.context.json();if(j&&j.erro)m=j.erro}catch(e){}throw new Error(m)}if(data&&data.erro)throw new Error(data.erro);return data},
+    async findVideos(){const {data,error}=await sb.functions.invoke('cs-midia',{body:{lote:8}});if(error){let m=error.message;try{const j=await error.context.json();if(j&&j.erro)m=j.erro}catch(e){}throw new Error(m)}if(data&&data.erro)throw new Error(data.erro);return data},
     async importLink(url){const {data,error}=await sb.functions.invoke('cs-importar-link',{body:{url}});if(error){let m=error.message;try{const j=await error.context.json();if(j&&j.erro)m=j.erro}catch(e){}throw new Error(m)}if(data&&data.erro)throw new Error(data.erro);return data},
     async songIds(){return ok(await sb.from('cs_musicas').select('id').eq('excluido',false)).map(r=>r.id)},
     async entrar(nome){return ok(await sb.rpc('cs_entrar',{p_nome:nome||''}))},
@@ -106,6 +110,19 @@ function makeBackend(){
     async suggest(s){const row=toRow(s);const d={};SUG_FIELDS.forEach(k=>d[k]=row[k]);ok(await sb.from('cs_sugestoes').insert({musica_id:s.id,dados:d,autor:PERFIL.id,autor_nome:PERFIL.nome||PERFIL.email||''}))},
     async suggestions(){return ok(await sb.from('cs_sugestoes').select('*').order('criado_em')).map(toSug)},
     async dropSuggestion(id){ok(await sb.from('cs_sugestoes').delete().eq('id',id))},
+    async adminCounts(){const [g,f]=await Promise.all([sb.from('cs_sugestoes').select('id',{count:'exact',head:true}),sb.from('cs_forum_topicos').select('id',{count:'exact',head:true}).eq('situacao','nova').eq('oculto',false)]);return{sug:g.count||0,forum:f.count||0}},
+    /* fórum de sugestões do aplicativo */
+    async topics(){return ok(await sb.from('cs_forum_topicos').select('*').order('criado_em',{ascending:false}).limit(500)).map(toTopic)},
+    async topic(id){const r=ok(await sb.from('cs_forum_topicos').select('*').eq('id',id).maybeSingle());return r?toTopic(r):null},
+    async comments(id){return ok(await sb.from('cs_forum_comentarios').select('*').eq('topico_id',id).order('criado_em')).map(toComment)},
+    async myVotes(){if(!PERFIL)return[];return ok(await sb.from('cs_forum_votos').select('topico_id').eq('usuario_id',PERFIL.id)).map(r=>r.topico_id)},
+    async newTopic(t){return toTopic(ok(await sb.from('cs_forum_topicos').insert({tipo:t.tipo,titulo:t.titulo,texto:t.texto,autor_nome:PERFIL.nome||PERFIL.email||''}).select().single()))},
+    async editTopic(id,f){return toTopic(ok(await sb.from('cs_forum_topicos').update(f).eq('id',id).select().single()))},
+    async dropTopic(id){ok(await sb.from('cs_forum_topicos').delete().eq('id',id))},
+    async comment(id,texto){return toComment(ok(await sb.from('cs_forum_comentarios').insert({topico_id:id,texto,autor_nome:PERFIL.nome||PERFIL.email||''}).select().single()))},
+    async editComment(id,f){ok(await sb.from('cs_forum_comentarios').update(f).eq('id',id))},
+    async dropComment(id){ok(await sb.from('cs_forum_comentarios').delete().eq('id',id))},
+    async vote(id,on){if(on)ok(await sb.from('cs_forum_votos').insert({topico_id:id}));else ok(await sb.from('cs_forum_votos').delete().eq('topico_id',id).eq('usuario_id',PERFIL.id))},
     async approveSong(id){ok(await sb.from('cs_musicas').update({status:'aprovada'}).eq('id',id))},
     async rejectSong(id){const r=ok(await sb.rpc('cs_rejeitar_musica',{p_id:id}));try{if(r&&r.audios&&r.audios.length)await sb.storage.from(CFG.bucket).remove(r.audios)}catch(e){}return r},
     async setByToken(t){const r=ok(await sb.rpc('cs_repertorio_link',{p_token:t}));if(!r||!r.rep)return null;return{set:Object.assign(toSet(r.rep),{ownerName:r.dono||''}),songs:(r.musicas||[]).map(toSong)}},
@@ -123,7 +140,7 @@ let be=null;
 let syncing=false;
 function setOffline(){const off=!navigator.onLine;const el=$('#offline');if(el)el.hidden=!off;}
 window.addEventListener('online',()=>{setOffline();syncAll()});window.addEventListener('offline',setOffline);
-function mergeSongs(list){const m=new Map(cacheSongs.map(s=>[s.id,s]));let max=songsSync;for(const s of list){m.set(s.id,s);if(!max||s.upd>max)max=s.upd}cacheSongs=[...m.values()];songsSync=max;persistSongs();refreshSongs();}
+function mergeSongs(list){const m=new Map(cacheSongs.map(s=>[s.id,s]));let max=songsSync;for(const s of list){m.set(s.id,s);if(!max||s.upd>max)max=s.upd}cacheSongs=[...m.values()];songsSync=max;persistSongs();refreshSongs();paintAdminDot();}
 async function pushSet(sl){try{await be.saveSet(sl);pendingSets=pendingSets.filter(id=>id!==sl.id)}catch(e){if(!pendingSets.includes(sl.id))pendingSets.push(sl.id)}store.set('pendingSets',pendingSets);}
 function saveSets(sl){store.set('sets',setlists);if(sl){sl.upd=new Date().toISOString();store.set('sets',setlists);pushSet(sl)}}
 /* salva músicas respeitando o perfil: o que não pode ser editado direto vai como sugestão para os administradores */
@@ -134,6 +151,9 @@ async function saveSongEdits(list){
   for(const s of sugg)await be.suggest(s);
   direct.forEach(s=>{delete s.isNew;s.upd=new Date().toISOString()});
   if(direct.length)mergeSongs(direct);
+  /* música nova sem vídeo: procura um no YouTube em segundo plano */
+  const semVideo=direct.filter(s=>!s.video&&!s.del).slice(0,6);
+  if(semVideo.length&&navigator.onLine)(async()=>{for(const s of semVideo){try{const r=await be.findVideo(s.id);const v=r&&r.itens&&r.itens[0]&&r.itens[0].video;if(v){const c=byId.get(s.id);if(c){mergeSongs([Object.assign({},c,{video:v})])}}}catch(e){}}})();
   return{direct,sugg};
 }
 async function syncAll(quiet){
@@ -157,8 +177,9 @@ async function syncAll(quiet){
     store.set('sets',setlists);
     if(tags&&tags.length){TAGS=tags;store.set('tags',TAGS)}
     const r=(location.hash.slice(2).split('/')[0]||'');
-    if(!quiet&&['','biblioteca','missa','r','offline'].includes(r.split('?')[0])&&$('#modal').hidden)route();
-    else if(r.split('?')[0]==='admin'&&$('#cmp')&&!cmpBusy)drawComposers();
+    if(!quiet&&(['','biblioteca','missa','r','offline'].includes(r.split('?')[0])||$('#snf'))&&$('#modal').hidden)route();
+    else if(r.split('?')[0]==='admin'&&$('#cmp')){if(!cmpBusy)drawComposers();if(!vidBusy)drawVideos()}
   }catch(e){console.warn('sync',e)}
   syncing=false;
+  refreshAdminCounts();
 }

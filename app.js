@@ -67,11 +67,13 @@ const tagOrder=t=>{const x=TAGS.find(g=>g.nome===t);return x?x.ordem:500};
 const sortTags=a=>a.slice().sort((x,y)=>tagOrder(x)-tagOrder(y)||x.localeCompare(y,'pt-BR'));
 
 /* ====================== banco (Supabase) ====================== */
-const toSong=r=>({id:r.id,t:r.titulo,a:r.artista||'',comp:r.compositor||'',k:r.tom||'',intro:r.intro||'',note:r.nota||'',raw:r.cifra||[],tags:r.rotulos||[],c:r.categoria||null,review:r.revisar||[],src:r.origem||'',rev:r.rev,upd:r.atualizado_em,del:!!r.excluido,st:r.status||'aprovada',by:r.criado_por||null});
-const toRow=s=>({id:s.id,titulo:s.t,artista:s.a||'',compositor:s.comp||'',tom:s.k||'',intro:s.intro||'',nota:s.note||'',cifra:s.raw||[],rotulos:s.tags||[],categoria:s.c||null,revisar:s.review||[],origem:s.src||null,excluido:!!s.del});
+const toSong=r=>({id:r.id,t:r.titulo,a:r.artista||'',comp:r.compositor||'',capo:r.capo||0,video:r.video||'',k:r.tom||'',intro:r.intro||'',note:r.nota||'',raw:r.cifra||[],tags:r.rotulos||[],c:r.categoria||null,review:r.revisar||[],src:r.origem||'',rev:r.rev,upd:r.atualizado_em,del:!!r.excluido,st:r.status||'aprovada',by:r.criado_por||null});
+const toRow=s=>({id:s.id,titulo:s.t,artista:s.a||'',compositor:s.comp||'',capo:+s.capo||0,video:s.video||null,tom:s.k||'',intro:s.intro||'',nota:s.note||'',cifra:s.raw||[],rotulos:s.tags||[],categoria:s.c||null,revisar:s.review||[],origem:s.src||null,excluido:!!s.del});
 const toSet=r=>({id:r.id,name:r.nome,date:r.data,type:r.tipo,items:r.itens||[],owner:r.criado_por,upd:r.atualizado_em,del:!!r.excluido,token:r.token||null});
 const fromSet=s=>({id:s.id,nome:s.name,data:s.date||null,tipo:s.type||null,itens:s.items||[],excluido:!!s.del});
-const SUG_FIELDS=['titulo','artista','compositor','tom','intro','nota','cifra','rotulos','categoria'];
+const SUG_FIELDS=['titulo','artista','compositor','capo','video','tom','intro','nota','cifra','rotulos','categoria'];
+const toTopic=r=>({id:r.id,by:r.autor,byName:r.autor_nome||'',tipo:r.tipo,t:r.titulo,txt:r.texto||'',sit:r.situacao,resp:r.resposta||'',hid:!!r.oculto,votes:r.votos||0,ncom:r.comentarios||0,at:r.criado_em,upd:r.atualizado_em});
+const toComment=r=>({id:r.id,tid:r.topico_id,by:r.autor,byName:r.autor_nome||'',txt:r.texto,hid:!!r.oculto,at:r.criado_em});
 const toSug=r=>({id:r.id,sid:r.musica_id,data:r.dados||{},by:r.autor,byName:r.autor_nome||'',at:r.criado_em});
 function makeBackend(){
   if(window.CS_TEST_BACKEND)return window.CS_TEST_BACKEND;
@@ -89,6 +91,8 @@ function makeBackend(){
     async reset(email){ok(await sb.auth.resetPasswordForEmail(email,{redirectTo:APP_URL}))},
     async newPassword(pw){ok(await sb.auth.updateUser({password:pw}))},
     async findComposers(refazer){const {data,error}=await sb.functions.invoke('cs-compositores',{body:{lote:6,refazer:!!refazer}});if(error){let m=error.message;try{const j=await error.context.json();if(j&&j.erro)m=j.erro}catch(e){}throw new Error(m)}if(data&&data.erro)throw new Error(data.erro);return data},
+    async findVideo(id,trocar){const {data,error}=await sb.functions.invoke('cs-midia',{body:{id,trocar:!!trocar}});if(error){let m=error.message;try{const j=await error.context.json();if(j&&j.erro)m=j.erro}catch(e){}throw new Error(m)}if(data&&data.erro)throw new Error(data.erro);return data},
+    async findVideos(){const {data,error}=await sb.functions.invoke('cs-midia',{body:{lote:8}});if(error){let m=error.message;try{const j=await error.context.json();if(j&&j.erro)m=j.erro}catch(e){}throw new Error(m)}if(data&&data.erro)throw new Error(data.erro);return data},
     async importLink(url){const {data,error}=await sb.functions.invoke('cs-importar-link',{body:{url}});if(error){let m=error.message;try{const j=await error.context.json();if(j&&j.erro)m=j.erro}catch(e){}throw new Error(m)}if(data&&data.erro)throw new Error(data.erro);return data},
     async songIds(){return ok(await sb.from('cs_musicas').select('id').eq('excluido',false)).map(r=>r.id)},
     async entrar(nome){return ok(await sb.rpc('cs_entrar',{p_nome:nome||''}))},
@@ -107,6 +111,19 @@ function makeBackend(){
     async suggest(s){const row=toRow(s);const d={};SUG_FIELDS.forEach(k=>d[k]=row[k]);ok(await sb.from('cs_sugestoes').insert({musica_id:s.id,dados:d,autor:PERFIL.id,autor_nome:PERFIL.nome||PERFIL.email||''}))},
     async suggestions(){return ok(await sb.from('cs_sugestoes').select('*').order('criado_em')).map(toSug)},
     async dropSuggestion(id){ok(await sb.from('cs_sugestoes').delete().eq('id',id))},
+    async adminCounts(){const [g,f]=await Promise.all([sb.from('cs_sugestoes').select('id',{count:'exact',head:true}),sb.from('cs_forum_topicos').select('id',{count:'exact',head:true}).eq('situacao','nova').eq('oculto',false)]);return{sug:g.count||0,forum:f.count||0}},
+    /* fórum de sugestões do aplicativo */
+    async topics(){return ok(await sb.from('cs_forum_topicos').select('*').order('criado_em',{ascending:false}).limit(500)).map(toTopic)},
+    async topic(id){const r=ok(await sb.from('cs_forum_topicos').select('*').eq('id',id).maybeSingle());return r?toTopic(r):null},
+    async comments(id){return ok(await sb.from('cs_forum_comentarios').select('*').eq('topico_id',id).order('criado_em')).map(toComment)},
+    async myVotes(){if(!PERFIL)return[];return ok(await sb.from('cs_forum_votos').select('topico_id').eq('usuario_id',PERFIL.id)).map(r=>r.topico_id)},
+    async newTopic(t){return toTopic(ok(await sb.from('cs_forum_topicos').insert({tipo:t.tipo,titulo:t.titulo,texto:t.texto,autor_nome:PERFIL.nome||PERFIL.email||''}).select().single()))},
+    async editTopic(id,f){return toTopic(ok(await sb.from('cs_forum_topicos').update(f).eq('id',id).select().single()))},
+    async dropTopic(id){ok(await sb.from('cs_forum_topicos').delete().eq('id',id))},
+    async comment(id,texto){return toComment(ok(await sb.from('cs_forum_comentarios').insert({topico_id:id,texto,autor_nome:PERFIL.nome||PERFIL.email||''}).select().single()))},
+    async editComment(id,f){ok(await sb.from('cs_forum_comentarios').update(f).eq('id',id))},
+    async dropComment(id){ok(await sb.from('cs_forum_comentarios').delete().eq('id',id))},
+    async vote(id,on){if(on)ok(await sb.from('cs_forum_votos').insert({topico_id:id}));else ok(await sb.from('cs_forum_votos').delete().eq('topico_id',id).eq('usuario_id',PERFIL.id))},
     async approveSong(id){ok(await sb.from('cs_musicas').update({status:'aprovada'}).eq('id',id))},
     async rejectSong(id){const r=ok(await sb.rpc('cs_rejeitar_musica',{p_id:id}));try{if(r&&r.audios&&r.audios.length)await sb.storage.from(CFG.bucket).remove(r.audios)}catch(e){}return r},
     async setByToken(t){const r=ok(await sb.rpc('cs_repertorio_link',{p_token:t}));if(!r||!r.rep)return null;return{set:Object.assign(toSet(r.rep),{ownerName:r.dono||''}),songs:(r.musicas||[]).map(toSong)}},
@@ -124,7 +141,7 @@ let be=null;
 let syncing=false;
 function setOffline(){const off=!navigator.onLine;const el=$('#offline');if(el)el.hidden=!off;}
 window.addEventListener('online',()=>{setOffline();syncAll()});window.addEventListener('offline',setOffline);
-function mergeSongs(list){const m=new Map(cacheSongs.map(s=>[s.id,s]));let max=songsSync;for(const s of list){m.set(s.id,s);if(!max||s.upd>max)max=s.upd}cacheSongs=[...m.values()];songsSync=max;persistSongs();refreshSongs();}
+function mergeSongs(list){const m=new Map(cacheSongs.map(s=>[s.id,s]));let max=songsSync;for(const s of list){m.set(s.id,s);if(!max||s.upd>max)max=s.upd}cacheSongs=[...m.values()];songsSync=max;persistSongs();refreshSongs();paintAdminDot();}
 async function pushSet(sl){try{await be.saveSet(sl);pendingSets=pendingSets.filter(id=>id!==sl.id)}catch(e){if(!pendingSets.includes(sl.id))pendingSets.push(sl.id)}store.set('pendingSets',pendingSets);}
 function saveSets(sl){store.set('sets',setlists);if(sl){sl.upd=new Date().toISOString();store.set('sets',setlists);pushSet(sl)}}
 /* salva músicas respeitando o perfil: o que não pode ser editado direto vai como sugestão para os administradores */
@@ -135,6 +152,9 @@ async function saveSongEdits(list){
   for(const s of sugg)await be.suggest(s);
   direct.forEach(s=>{delete s.isNew;s.upd=new Date().toISOString()});
   if(direct.length)mergeSongs(direct);
+  /* música nova sem vídeo: procura um no YouTube em segundo plano */
+  const semVideo=direct.filter(s=>!s.video&&!s.del).slice(0,6);
+  if(semVideo.length&&navigator.onLine)(async()=>{for(const s of semVideo){try{const r=await be.findVideo(s.id);const v=r&&r.itens&&r.itens[0]&&r.itens[0].video;if(v){const c=byId.get(s.id);if(c){mergeSongs([Object.assign({},c,{video:v})])}}}catch(e){}}})();
   return{direct,sugg};
 }
 async function syncAll(quiet){
@@ -158,10 +178,11 @@ async function syncAll(quiet){
     store.set('sets',setlists);
     if(tags&&tags.length){TAGS=tags;store.set('tags',TAGS)}
     const r=(location.hash.slice(2).split('/')[0]||'');
-    if(!quiet&&['','biblioteca','missa','r','offline'].includes(r.split('?')[0])&&$('#modal').hidden)route();
-    else if(r.split('?')[0]==='admin'&&$('#cmp')&&!cmpBusy)drawComposers();
+    if(!quiet&&(['','biblioteca','missa','r','offline'].includes(r.split('?')[0])||$('#snf'))&&$('#modal').hidden)route();
+    else if(r.split('?')[0]==='admin'&&$('#cmp')){if(!cmpBusy)drawComposers();if(!vidBusy)drawVideos()}
   }catch(e){console.warn('sync',e)}
   syncing=false;
+  refreshAdminCounts();
 }
 
 /* Motor de cifra: teoria musical, leitura, desenho e Fit-to-Page. */
@@ -178,7 +199,8 @@ function keyInfo(k){const m=/^\s*([A-G])([#b]?)(m(?!aj))?/.exec(k||'');return m?
 const FLAT_MAJ=new Set([5,10,3,8,1]), FLAT_MIN=new Set([2,7,0,5,10,3]);
 function useFlats(pc,minor){if(prefs.acc==='sharp')return false;if(prefs.acc==='flat')return true;return (minor?FLAT_MIN:FLAT_MAJ).has(mod(pc));}
 const noteName=(pc,flat)=>(flat?FL:SH)[mod(pc)];
-function keyName(song,semi){const k=keyInfo(song.k);if(!k)return song.k||'?';return noteName(k.pc+semi,useFlats(k.pc+semi,k.minor))+(k.minor?'m':'');}
+/* song.k = tom das formas escritas; song.capo = casa do capotraste da cifra original. O tom que soa é k + capo. */
+function keyName(song,semi){const k=keyInfo(song.k);if(!k)return song.k||'?';const p=k.pc+(song.capo||0)+semi;return noteName(p,useFlats(p,k.minor))+(k.minor?'m':'');}
 const CH_PARTS=/^(\(?)([A-G][#b]?)(.*?)(?:\/([A-G][#b]?))?(\)?)$/;
 function trChord(sym,semi,flat){const m=CH_PARTS.exec(sym);if(!m)return sym;const[,o,r,suf,bass,c]=m;return o+noteName(PC[r]+semi,flat)+suf+(bass?'/'+noteName(PC[bass]+semi,flat):'')+c;}
 function intlSuf(s){
@@ -190,7 +212,7 @@ function intlSuf(s){
 }
 function intl(sym){const m=CH_PARTS.exec(sym);if(!m)return sym;const[,o,r,suf,bass,c]=m;return o+r+intlSuf(suf)+(bass?'/'+bass:'')+c;}
 function chordFn(song,semi,capo){
-  const k=keyInfo(song.k)||{pc:0,minor:false};const shift=semi-capo;const flat=useFlats(k.pc+shift,k.minor);
+  const k=keyInfo(song.k)||{pc:0,minor:false};const shift=semi-capo+(song.capo||0);const flat=useFlats(k.pc+shift,k.minor);
   const respell=shift!==0||prefs.acc!=='auto';
   return s=>{let x=respell?trChord(s,shift,flat):s;if(prefs.notation==='int')x=intl(x);return x;};
 }
@@ -205,11 +227,34 @@ function shapeCost(sym,shift){
 function songChords(song){const out=[];for(const l of (song.raw||[]).concat(song.intro?[song.intro]:[]))if(isChordLine(l))for(const t of l.trim().split(/\s+/))if(CHORD_RE.test(t))out.push(t);return out;}
 function suggestCapo(song,semi){
   const ch=songChords(song);if(!ch.length)return null;
-  const score=c=>{let cost=0;for(const s of ch)cost+=shapeCost(s,semi-c);return cost/ch.length+c*.1};
+  const c0=song.capo||0;const score=c=>{let cost=0;for(const s of ch)cost+=shapeCost(s,semi-c+c0);return cost/ch.length+c*.1};
   const base=score(0);let best={capo:0,cost:base};
   for(let c=1;c<=5;c++){const v=score(c);if(v<best.cost-1e-9)best={capo:c,cost:v}}
   return best.capo&&base-best.cost<.3?{capo:0,cost:base}:best;
 }
+
+/* ====================== capotraste escrito na cifra ====================== */
+/* "Capo na 2ª casa", "Capotraste: 3", "capo 5ª casa – Tom C", "(capo 2)" */
+const CAPO_RE=/\bcapo(?:traste)?\b\s*(?:na|no|em|:|-|–)?\s*(\d{1,2})\s*(?:ª|a|º|°)?\s*(?:casa|traste)?|\b(\d{1,2})\s*(?:ª|a|º|°)\s*casa\b/i;
+function capoIn(text){const m=CAPO_RE.exec(String(text||''));if(!m)return 0;const n=+(m[1]||m[2]);return n>=1&&n<=11&&/capo/i.test(text)?n:0}
+function firstShape(raw,intro){for(const l of [intro||''].concat(raw||[]))if(l&&isChordLine(l)){const t=l.trim().split(/\s+/).find(x=>CHORD_RE.test(x));const m=t&&/^\(?([A-G][#b]?)(m(?!aj))?/.exec(t);if(m)return{pc:PC[m[1]],minor:!!m[2]}}return null}
+/* acha o capotraste na observação ou nas primeiras linhas e decide o tom das formas escritas.
+   Regra: se o tom declarado bate com os acordes, ele é o das formas; se bate com acordes + capo, ele é o que soa. */
+function applyCapo(x,declaredCapo,forma){
+  let capo=+declaredCapo||0;const raw=(x.raw||[]).slice();
+  if(!capo&&capoIn(x.note)){capo=capoIn(x.note);x.note=String(x.note).replace(/[^;]*capo[^;]*;?\s*/i,'').trim().replace(/;$/,'')}
+  if(!capo)for(let i=0;i<Math.min(raw.length,14);i++){const l=raw[i];if(l&&l.trim().length<70&&!isChordLine(l)&&capoIn(l)){capo=capoIn(l);raw.splice(i,1);if(i<raw.length&&!raw[i].trim()&&(i===0||!raw[i-1].trim()))raw.splice(i,1);break}}
+  x.raw=raw;x.capo=capo;
+  if(!capo)return x;
+  if(forma){x.k=forma;return x}
+  const d=keyInfo(x.k),g=firstShape(raw,x.intro);
+  const nm=(pc,minor)=>noteName(pc,useFlats(pc,minor))+(minor?'m':'');
+  if(!d){if(g)x.k=nm(g.pc,g.minor);return x}
+  if(g&&g.pc===d.pc)return x;
+  x.k=g&&mod(d.pc-capo)===g.pc?nm(g.pc,g.minor):nm(d.pc-capo,d.minor);
+  return x;
+}
+const soundsIn=(k,capo)=>{const i=keyInfo(k);return i?noteName(i.pc+(+capo||0),useFlats(i.pc+(+capo||0),i.minor))+(i.minor?'m':''):''};
 
 /* ====================== cifra: texto -> estrutura ====================== */
 const SEC_RE=/^\s*\[?\s*(refr[aã]o|ponte|pr[eé][- ]?refr[aã]o|intro|final|fim|solo|coro|estrofe|verso|interl[uú]dio|parte\s*\d+)\b[^a-zà-ú]*\]?\s*:?\s*$/i;
@@ -375,14 +420,15 @@ function screenOpts(w,h){
 function keyChoices(song){const k=keyInfo(song.k);if(!k)return[];const out=[];for(let s=-5;s<=6;s++)out.push({semi:s,name:keyName(song,s)});return out}
 function pickKey(song,st,done){
   const ch=keyChoices(song);if(!ch.length){toast('Tom original não reconhecido');return}
-  openModal('<h3>Escolher tom</h3><p class="hint">Original: '+esc(song.k)+'</p>'+ch.map(c=>'<button class="opt'+(c.semi===st.semi?' on':'')+'" data-s="'+c.semi+'"><span>'+esc(c.name)+'</span><small>'+(c.semi===0?'original':(c.semi>0?'+':'')+c.semi+' semitom'+(Math.abs(c.semi)>1?'s':''))+'</small></button>').join(''),
+  openModal('<h3>Escolher tom</h3><p class="hint">Original: '+esc(keyName(song,0))+(song.capo?' (capo na '+song.capo+'ª casa, formas de '+esc(song.k)+')':'')+'</p>'+ch.map(c=>'<button class="opt'+(c.semi===st.semi?' on':'')+'" data-s="'+c.semi+'"><span>'+esc(c.name)+'</span><small>'+(c.semi===0?'original':(c.semi>0?'+':'')+c.semi+' semitom'+(Math.abs(c.semi)>1?'s':''))+'</small></button>').join(''),
     m=>$$('.opt',m).forEach(b=>b.onclick=()=>{st.semi=+b.dataset.s;closeModal();done()}));
 }
 function pickCapo(song,st,done){
   const sug=suggestCapo(song,st.semi);
   let h='<h3>Capotraste</h3>';
   if(sug)h+='<p class="hint">Sugestão para o tom '+esc(keyName(song,st.semi))+': <b style="color:var(--ouro)">capo '+sug.capo+'</b>, formas de '+esc(keyName(song,st.semi-sug.capo))+'.</p>';
-  for(let c=0;c<=7;c++)h+='<button class="opt'+(c===st.capo?' on':'')+'" data-c="'+c+'"><span>'+(c?'Capo '+c:'Sem capo')+'</span><small>formas de '+esc(keyName(song,st.semi-c))+(sug&&sug.capo===c?', sugerido':'')+'</small></button>';
+  if(song.capo)h+='<p class="hint">A cifra original usa <b>capo na '+song.capo+'ª casa</b> (formas de '+esc(song.k)+').</p>';
+  for(let c=0;c<=9;c++)h+='<button class="opt'+(c===st.capo?' on':'')+'" data-c="'+c+'"><span>'+(c?'Capo '+c:'Sem capo')+'</span><small>formas de '+esc(keyName(song,st.semi-c))+(sug&&sug.capo===c?', sugerido':'')+'</small></button>';
   openModal(h,m=>$$('.opt',m).forEach(b=>b.onclick=()=>{st.capo=+b.dataset.c;closeModal();done()}));
 }
 /* modo noturno: automático (segue o aparelho), claro ou noturno */
@@ -437,6 +483,7 @@ function route(){
   if(parts[0]==='offline')return viewOffline();
   if(parts[0]==='admin')return isAdmin()?viewAdmin():viewLibrary();
   if(parts[0]==='eventos')return isMaster()?viewEvents():viewLibrary();
+  if(parts[0]==='sugestoes')return parts[1]?viewTopic(decodeURIComponent(parts[1])):viewForum();
   if(parts[0]==='biblioteca')return viewLibrary();
   return viewHome();
 }
@@ -465,7 +512,7 @@ const tagsHTML=(tags,skip)=>{const t=sortTags((tags||[]).filter(x=>x!==skip)).sl
 let libState={q:'',cat:'Todas',tags:[]};
 function searchIndex(s){return s._ix||(s._ix=norm(s.t+' '+s.a+' '+(s.comp||'')+' '+(s.tags||[]).join(' ')+' '+(s.raw||[]).filter(l=>!isChordLine(l)).join(' ')))}
 function primaryGroup(s){if(s.c)return s.c;const t=sortTags(s.tags||[]);return t[0]||'Outros momentos'}
-function songRow(s,skip){return'<li><a href="#/m/'+encodeURIComponent(s.id)+'"><span class="t">'+esc(s.t)+(pendingSong(s)?'<span class="flag aval">em avaliação</span>':'')+(isAdmin()&&s.review&&s.review.length?'<span class="flag">conferir</span>':'')+'</span><span class="a">'+esc(s.a)+tagsHTML(s.tags,skip)+'</span><span class="k">'+esc(s.k)+'</span></a></li>'}
+function songRow(s,skip){return'<li><a href="#/m/'+encodeURIComponent(s.id)+'"><span class="t">'+esc(s.t)+(pendingSong(s)?'<span class="flag aval">em avaliação</span>':'')+(isAdmin()&&s.review&&s.review.length?'<span class="flag">conferir</span>':'')+'</span><span class="a">'+esc(s.a)+tagsHTML(s.tags,skip)+'</span><span class="k">'+esc(keyName(s,0))+'</span></a></li>'}
 function viewLibrary(){
   if(!SONGS.length){view.innerHTML='<div class="page-pad"><p class="empty">'+(navigator.onLine?'Carregando o acervo…':'Sem internet e sem acervo salvo neste aparelho. Conecte-se uma vez para baixar as músicas.')+'</p>'+(isAdmin()?'<p class="hint">Acervo vazio? Importe o arquivo acervo-inicial.json em <a href="#/admin">Administração</a>.</p>':'')+'</div>';return}
   const rev=SONGS.filter(s=>s.review&&s.review.length).length;
@@ -485,7 +532,7 @@ function viewLibrary(){
     else if(libState.cat!=='Todas')list=list.filter(s=>s.c===libState.cat||(s.tags||[]).includes(libState.cat));
     if(libState.tags.length)list=list.filter(s=>libState.tags.every(t=>(s.tags||[]).includes(t)));
     if(q){
-      if(/^[A-G][#b]?m?$/.test(q)){const k=keyInfo(q);list=list.filter(s=>{const i=keyInfo(s.k);return i&&i.pc===k.pc&&i.minor===k.minor})}
+      if(/^[A-G][#b]?m?$/.test(q)){const k=keyInfo(q);list=list.filter(s=>{const i=keyInfo(keyName(s,0));return i&&i.pc===k.pc&&i.minor===k.minor})}
       else{const ws=norm(q).split(/\s+/);list=list.filter(s=>ws.every(w=>searchIndex(s).includes(w)))}
     }
     let h='';
@@ -506,26 +553,35 @@ function viewLibrary(){
 }
 
 /* ====================== missa ====================== */
+let missaQ='';
 function viewMissa(){
   const missaTags=TAGS.filter(t=>t.grupo==='missa').sort((a,b)=>a.ordem-b.ordem).map(t=>t.nome);
-  const by=t=>SONGS.filter(s=>(s.tags||[]).includes(t));
-  const parts=missaTags.map(t=>({t,list:by(t)})).filter(p=>p.list.length);
   const sid=t=>'p-'+norm(t).replace(/[^a-z0-9]+/g,'-');
   view.innerHTML='<div class="page-pad"><h2 class="view">Missa</h2><p class="hint" style="margin-top:-6px">Músicas por parte da celebração. Para montar a missa de um dia, use Repertórios.</p>'+
-    '<nav class="partnav" aria-label="Partes da missa">'+parts.map(p=>'<a href="#" data-go="'+sid(p.t)+'">'+esc(p.t)+'</a>').join('')+'</nav>'+
-    parts.map(p=>'<section class="part"><h3 id="'+sid(p.t)+'">'+esc(p.t)+'<small>'+p.list.length+'</small></h3><ul class="list">'+p.list.map(s=>songRow(s,p.t)).join('')+'</ul></section>').join('')+
-    (parts.length?'':'<p class="empty">Nenhuma música com rótulo de missa ainda. Ao enviar ou editar uma música, marque a parte da missa (Entrada, Ofertório…).</p>')+'</div>';
-  $$('.partnav a').forEach(a=>a.onclick=e=>{e.preventDefault();const el=document.getElementById(a.dataset.go);el&&el.scrollIntoView({behavior:'smooth',block:'start'})});
+    '<div class="search"><input id="mq" type="search" placeholder="Buscar música, trecho da letra, artista ou compositor" aria-label="Buscar na missa" autocomplete="off" value="'+esc(missaQ)+'"></div>'+
+    '<nav class="partnav" aria-label="Partes da missa" id="mnav"></nav><div id="mres"></div></div>';
+  const draw=()=>{
+    const ws=norm(missaQ).split(/\s+/).filter(Boolean);
+    const ok=s=>!ws.length||ws.every(w=>searchIndex(s).includes(w));
+    const parts=missaTags.map(t=>({t,list:SONGS.filter(s=>(s.tags||[]).includes(t)&&ok(s))})).filter(p=>p.list.length);
+    $('#mnav').innerHTML=parts.map(p=>'<a href="#" data-go="'+sid(p.t)+'">'+esc(p.t)+'</a>').join('');
+    $('#mres').innerHTML=parts.map(p=>'<section class="part"><h3 id="'+sid(p.t)+'">'+esc(p.t)+'<small>'+p.list.length+'</small></h3><ul class="list">'+p.list.map(s=>songRow(s,p.t)).join('')+'</ul></section>').join('')+
+      (parts.length?'':ws.length?'<p class="empty">Nenhuma música de missa com “'+esc(missaQ)+'”. <a href="#/biblioteca" id="mlib">Buscar na Biblioteca toda</a></p>':'<p class="empty">Nenhuma música com rótulo de missa ainda. Ao enviar ou editar uma música, marque a parte da missa (Entrada, Ofertório…).</p>');
+    $$('#mnav a').forEach(a=>a.onclick=e=>{e.preventDefault();const el=document.getElementById(a.dataset.go);el&&el.scrollIntoView({behavior:'smooth',block:'start'})});
+    const ml=$('#mlib');if(ml)ml.onclick=()=>{libState.q=missaQ};
+  };
+  $('#mq').oninput=e=>{missaQ=e.target.value;draw()};
+  draw();
 }
 
-document.addEventListener('wheel',e=>{const el=e.target.closest&&e.target.closest('.chips,.partnav,.ctls');if(!el||el.scrollWidth<=el.clientWidth+2||Math.abs(e.deltaX)>Math.abs(e.deltaY))return;el.scrollLeft+=e.deltaY;e.preventDefault()},{passive:false});
+document.addEventListener('wheel',e=>{const el=e.target.closest&&e.target.closest('.chips,.partnav,.ctls,.shctl,.cdg');if(!el||el.scrollWidth<=el.clientWidth+2||Math.abs(e.deltaX)>Math.abs(e.deltaY))return;el.scrollLeft+=e.deltaY;e.preventDefault()},{passive:false});
 
 /* ====================== música ====================== */
 function viewSong(id,q){
-  const song=byId.get(id);if(!song){view.innerHTML='<p class="empty page-pad">Música não encontrada.</p>';return}
+  const song=byId.get(id);if(!song){view.innerHTML='<p class="empty page-pad" id="snf">'+(syncing||!SONGS.length?'Carregando a música…':'Música não encontrada.')+'</p>';return}
   document.body.classList.add('immersive');
   const sid=q.get('r'),idx=+q.get('i');const sl=sid&&setlists.find(x=>x.id===sid);const item=sl&&sl.items[idx];
-  const st=item?{semi:item.semi||0,capo:item.capo||0}:Object.assign({semi:0,capo:0},songState[id]);
+  const st=item?{semi:item.semi||0,capo:item.capo!=null?item.capo:(song.capo||0)}:Object.assign({semi:0,capo:song.capo||0},songState[id]);
   let page=0,res=null;
   const save=()=>{if(item&&canEditSet(sl)){item.semi=st.semi;item.capo=st.capo;saveSets(sl)}else{songState[id]={semi:st.semi,capo:st.capo};store.set('songState',songState)}};
   view.innerHTML='<section class="song">'+
@@ -536,16 +592,19 @@ function viewSong(id,q){
       '<button class="pill pb" id="capo" aria-label="Capotraste"></button>'+
       '<div class="pill"><button data-z="-1" aria-label="Diminuir a cifra">A−</button><button class="zl" id="zl" title="Toque para ajustar à tela" aria-label="Ajustar à tela"></button><button data-z="1" aria-label="Aumentar a cifra">A+</button></div>'+
       '<div class="pill hidden" id="pager"><button data-p="-1" aria-label="Página anterior">‹</button><span class="rl" id="pg"></span><button data-p="1" aria-label="Próxima página">›</button></div>'+
+      '<button class="pill pb" id="cdt" aria-pressed="false" aria-label="Mostrar desenhos dos acordes"><small>Acordes</small><b>'+IC.grid+'</b></button>'+
+      '<button class="pill pb vid'+(song.video?' has':'')+'" id="vid" aria-label="Ouvir ou ver a música no YouTube"><small>Ouvir</small><b>▶</b></button>'+
       '<button class="pill pb more" id="smore" aria-label="Mais opções da música" aria-haspopup="dialog">⋯</button>'+
-    '</div><div id="nt"></div></header>'+
+    '</div><div id="nt"></div><div id="cds"></div></header>'+
     '<div class="sheetwrap" id="wrap"><div class="sheet" id="sheet"></div></div></section>';
   const sheet=$('#sheet'),wrap=$('#wrap');
   const render=()=>{
-    const orig=song.k||'?',cur=keyName(song,st.semi);
+    const orig=keyName(song,0),cur=keyName(song,st.semi);
     $('#kb').classList.toggle('chg',!!st.semi);$('#kb').innerHTML='<small>Tom</small><b>'+esc(cur)+'</b>';$('#kb').title=st.semi?'Original: '+orig:'';
     $('#capo').innerHTML='<small>Capo</small><b>'+st.capo+'</b>';$('#capo').classList.toggle('on',st.capo>0);
     const notes=[];
-    if(st.capo>0)notes.push('Capo na '+st.capo+'ª casa: formas de '+esc(keyName(song,st.semi-st.capo))+', soando em '+esc(cur)+'.');
+    if(st.capo>0)notes.push('<b>Capo na '+st.capo+'ª casa</b>: formas de '+esc(keyName(song,st.semi-st.capo))+', soando em '+esc(cur)+'.');
+    else if(song.capo)notes.push('A cifra original usa capo na '+song.capo+'ª casa; aqui sem capo, com os acordes no tom real.');
     if(song.note)notes.push(esc(song.note));
     if(item&&item.note)notes.push('Nota: '+esc(item.note));
 
@@ -555,6 +614,8 @@ function viewSong(id,q){
     $('#nt').innerHTML=pv+(notes.length?'<div class="note">'+notes.join(' ')+'</div>':'')+tg;
     if($('#av-ok'))$('#av-ok').onclick=()=>approveSong(song,render);
     if($('#av-no'))$('#av-no').onclick=()=>askConfirm('Recusar “'+song.t+'”? A música é apagada, sai dos repertórios e os rótulos novos que vieram só com ela também são apagados.',async()=>{try{await rejectSong(song);location.hash=item?'#/r/'+sl.id:'#/biblioteca'}catch(e){toast(errMsg(e))}});
+    $('#cdt').setAttribute('aria-pressed',showDiagrams?'true':'false');$('#cdt').classList.toggle('on',showDiagrams);$('#cdt').setAttribute('aria-label',showDiagrams?'Ocultar desenhos dos acordes':'Mostrar desenhos dos acordes');
+    $('#cds').innerHTML=showDiagrams?chordStrip(song,st.semi,st.capo):'';
     sheet.innerHTML=songHTML(song,st.semi,st.capo);layout();
   };
   const head=$('#shead');
@@ -576,6 +637,8 @@ function viewSong(id,q){
   $$('.step').forEach(b=>b.onclick=()=>{st.semi=((st.semi+(+b.dataset.d))%12+12)%12;if(st.semi>6)st.semi-=12;save();render()});
   $('#kb').onclick=()=>pickKey(song,st,()=>{save();render()});
   $('#capo').onclick=()=>pickCapo(song,st,()=>{save();render()});
+  $('#cdt').onclick=()=>{showDiagrams=!showDiagrams;store.set('diagramas',showDiagrams);render()};
+  $('#vid').onclick=()=>songVideo(song,$('#vid'));
 
   $('#smore').onclick=()=>openModal(mHead(song.t,[song.a,'Tom '+keyName(song,st.semi)+(st.capo?', capo '+st.capo:'')].filter(Boolean).join(' | '))+
     mGroup([mItem('m-aa','text','Exibição','notação, acidentes, repetições'),mItem('m-share','share','Compartilhar','link, PDF ou cifra em texto'),mItem('m-pdf','pdf','Baixar PDF','esta música, no tom atual'),mItem('m-add','plus','Adicionar a um repertório','com o tom e o capo atuais')])+
@@ -589,18 +652,23 @@ function viewSong(id,q){
   const key=e=>{if($('#modal').hidden===false||/input|textarea|select/i.test(e.target.tagName))return;if(['ArrowRight','PageDown',' ','ArrowDown'].includes(e.key)){e.preventDefault();turn(1)}else if(['ArrowLeft','PageUp','ArrowUp'].includes(e.key)){e.preventDefault();turn(-1)}};
   let t;const rs=()=>{clearTimeout(t);t=setTimeout(layout,120)};
   document.addEventListener('keydown',key);window.addEventListener('resize',rs);
-  cleanup=()=>{unwatch();document.removeEventListener('keydown',key);window.removeEventListener('resize',rs)};
+  cleanup=()=>{unwatch();closeMini();document.removeEventListener('keydown',key);window.removeEventListener('resize',rs)};
   render();
 }
 
 /* ====================== editor ====================== */
+/* id do YouTube a partir de link (youtu.be, watch?v=, shorts, embed) ou do próprio id */
+function ytId(u){if(!u)return'';if(/^[A-Za-z0-9_-]{11}$/.test(u))return u;const m=/(?:youtu\.be\/|[?&]v=|\/shorts\/|\/embed\/|\/live\/)([A-Za-z0-9_-]{11})/.exec(u);return m?m[1]:''}
 function openEditor(song){
   if(!canEdit()){if(!needLogin('editar músicas'))toast('Entre com sua conta para editar músicas');return}
   const isNew=!song;const asSug=!!song&&!editsDirect(song);const s=song||{t:'',a:'',k:'',intro:'',raw:[],tags:[]};
   const sel=new Set(s.tags||[]);
   openModal('<h3>'+(isNew?'Nova música':asSug?'Sugerir correção':'Editar música')+'</h3>'+(isNew&&!isAdmin()?'<p class="msg">A música entra <b>em avaliação</b>: só você e os administradores a veem até ela ser validada.</p>':asSug?'<p class="msg">Esta música já foi validada. Sua alteração vai como <b>sugestão</b> para um administrador aprovar.</p>':'')+'<p class="hint">Acordes na linha de cima e letra na de baixo, alinhados pela coluna. Também aceita colar ChordPro, como <code>[G]Canto ao Se[D]nhor</code>.</p>'+
     '<div class="grid2"><div class="field"><label for="ft">Título</label><input id="ft" value="'+esc(s.t)+'"></div><div class="field"><label for="fa">Artista ou comunidade</label><input id="fa" value="'+esc(s.a)+'"></div><div class="field"><label for="fc">Composição (quem escreveu)</label><input id="fc" value="'+esc(s.comp||'')+'" placeholder="ex.: Pe. Zezinho"></div>'+
-    '<div class="field"><label for="fk">Tom</label><input id="fk" value="'+esc(s.k)+'" placeholder="Ex.: D, Em"></div><div class="field"><label for="fi">Intro</label><input id="fi" value="'+esc(s.intro)+'"></div></div>'+
+    '<div class="field"><label for="fk">Tom da cifra (como os acordes estão escritos)</label><input id="fk" value="'+esc(s.k)+'" placeholder="Ex.: D, Em"></div>'+
+    '<div class="field"><label for="fcp">Capotraste</label><select id="fcp">'+capoOpts(s.capo||0)+'</select><small class="fhint" id="fsnd">'+capoHint(s.k,s.capo||0)+'</small></div>'+
+    '<div class="field"><label for="fi">Intro</label><input id="fi" value="'+esc(s.intro)+'"></div>'+
+    '<div class="field"><label for="fv">Vídeo ou áudio (link do YouTube)</label><input id="fv" inputmode="url" value="'+esc(s.video?'https://youtu.be/'+s.video:'')+'" placeholder="Deixe vazio que o app procura"></div></div>'+
     '<div class="field"><label>Rótulos (toque para marcar; pode marcar vários)</label><div id="cl"></div></div>'+
     '<div class="field"><label for="fr">Cifra</label><textarea id="fr" spellcheck="false">'+esc((s.raw||[]).join('\n'))+'</textarea></div>'+
     '<div class="btns"><button class="btn gold" id="sv">'+(asSug?'Enviar sugestão':'Salvar música')+'</button>'+(song&&isAdmin()?'<button class="btn ghost danger" id="dl">Excluir música</button>':'')+'<button class="btn ghost" id="cx">Cancelar</button></div>',
@@ -608,10 +676,16 @@ function openEditor(song){
     mountCloud($('#cl',m),sel,true);
     const fill=txt=>{if(/\[[A-G][^\]]*\]|\{\s*title/i.test(txt)){const r=chordproToRaw(txt);$('#fr').value=r.raw.join('\n');if(r.meta.t&&!$('#ft').value)$('#ft').value=r.meta.t;if(r.meta.a&&!$('#fa').value)$('#fa').value=r.meta.a;if(r.meta.k&&!$('#fk').value)$('#fk').value=r.meta.k}else $('#fr').value=txt};
     $('#fr').addEventListener('paste',e=>{const txt=(e.clipboardData||window.clipboardData).getData('text');if(/\[[A-G][^\]]*\]/.test(txt)){e.preventDefault();fill(txt)}});
+    const snd=()=>{$('#fsnd').innerHTML=capoHint($('#fk').value.trim(),$('#fcp').value)};
+    $('#fk').oninput=snd;$('#fcp').onchange=snd;
+    /* capotraste escrito na cifra colada: ajusta o campo e tira a linha */
+    const detect=()=>{if(+$('#fcp').value)return;const x=applyCapo({k:$('#fk').value.trim(),raw:$('#fr').value.split(/\r?\n/),intro:$('#fi').value},0,'');if(x.capo){$('#fcp').value=x.capo;$('#fk').value=x.k;$('#fr').value=x.raw.join('\n');snd();toast('Capotraste na '+x.capo+'ª casa encontrado na cifra: confira o tom')}};
+    $('#fr').addEventListener('blur',detect);
     $('#cx').onclick=closeModal;
     if($('#dl'))$('#dl').onclick=()=>askConfirm(pendingSong(song)?'Recusar “'+song.t+'”? A música é apagada junto com os rótulos novos que vieram com ela e sai dos repertórios.':'Excluir “'+song.t+'” do acervo de todos?',async()=>{try{if(pendingSong(song)){await rejectSong(song);closeModal()}else{const d=Object.assign({},song,{del:true});await be.saveSongs([d]);mergeSongs([Object.assign(d,{upd:new Date().toISOString()})])}location.hash='#/'}catch(e){toast(errMsg(e))}});
     $('#sv').onclick=async()=>{
-      const d={t:$('#ft').value.trim()||'Sem título',a:$('#fa').value.trim(),comp:$('#fc').value.trim(),k:$('#fk').value.trim(),intro:$('#fi').value.trim(),raw:$('#fr').value.replace(/\t/g,'        ').split(/\r?\n/).map(l=>l.trimEnd()),tags:sortTags([...sel]),review:[]};
+      detect();const vid=ytId($('#fv').value.trim());if($('#fv').value.trim()&&!vid){toast('Link do YouTube não reconhecido');return}
+      const d={t:$('#ft').value.trim()||'Sem título',a:$('#fa').value.trim(),comp:$('#fc').value.trim(),k:$('#fk').value.trim(),capo:+$('#fcp').value||0,video:vid||(song&&!$('#fv').value.trim()?'':(song&&song.video)||''),intro:$('#fi').value.trim(),raw:$('#fr').value.replace(/\t/g,'        ').split(/\r?\n/).map(l=>l.trimEnd()),tags:sortTags([...sel]),review:[]};
       const out=isNew?Object.assign({id:CSImport.slugify(d.t,new Set(cacheSongs.map(x=>x.id))),c:null,src:'Cadastro manual',isNew:true},d):Object.assign({},song,d);
       $('#sv').disabled=true;$('#sv').textContent='Salvando…';
       try{const r=await saveSongEdits([out]);closeModal();
@@ -712,7 +786,7 @@ function pickSongs(sl,done){
       $$('#pl input').forEach(c=>c.onchange=()=>{const i=chosen.indexOf(c.dataset.id);if(c.checked&&i<0)chosen.push(c.dataset.id);else if(!c.checked&&i>=0)chosen.splice(i,1);$('#pa').textContent=chosen.length?'Adicionar '+chosen.length:'Adicionar'})};
     draw();$('#pq').oninput=e=>{q=e.target.value;draw()};$('#cx').onclick=closeModal;
     $('#pa').onclick=()=>{const mt=TAGS.filter(t=>t.grupo==='missa').map(t=>t.nome);
-      for(const id of chosen){const s=byId.get(id);const note=isMissa?(sortTags((s.tags||[]).filter(t=>mt.includes(t)))[0]||''):'';sl.items.push({sid:id,semi:0,capo:0,note})}
+      for(const id of chosen){const s=byId.get(id);const note=isMissa?(sortTags((s.tags||[]).filter(t=>mt.includes(t)))[0]||''):'';sl.items.push({sid:id,semi:0,capo:s.capo||0,note})}
       saveSets(sl);closeModal();done();if(chosen.length)toast(chosen.length+' adicionada'+(chosen.length>1?'s':''))};
   });
 }
@@ -723,7 +797,7 @@ function addToSetlist(song,st){
     $('#nn').onclick=()=>editSetlistMeta(null,null,n=>{n.items.push({sid:song.id,semi:st.semi,capo:st.capo,note:''});toast('Repertório criado com esta música')})});
 }
 function exportSetlist(sl){
-  const songs=sl.items.map(it=>byId.get(it.sid)).filter(Boolean).map(s=>({id:s.id,t:s.t,a:s.a,k:s.k,intro:s.intro,raw:s.raw,tags:s.tags}));
+  const songs=sl.items.map(it=>byId.get(it.sid)).filter(Boolean).map(s=>({id:s.id,t:s.t,a:s.a,comp:s.comp||'',k:s.k,capo:s.capo||0,video:s.video||'',intro:s.intro,raw:s.raw,tags:s.tags}));
   download((sl.name||'repertorio').replace(/[^\w\- ]+/g,'').trim().replace(/\s+/g,'-')+'.json',JSON.stringify({app:'cifra-smart',v:2,setlist:Object.assign({},sl,{owner:undefined}),songs},null,1));
 }
 /* baixar para usar sem internet: atualiza as músicas, guarda tudo no aparelho e o app em cache */
@@ -973,9 +1047,14 @@ function linkSong(d){
   const roots=new Set();for(const l of raw)if(CSImport.isChordLine(l))for(const c of l.trim().split(/\s+/)){const m=/^([A-G][#b]?)/.exec(c);if(m)roots.add(m[1])}
   const first=(()=>{for(const l of raw)if(CSImport.isChordLine(l)){const m=/^([A-G][#b]?m?)/.exec(l.trim());if(m)return m[1]}const m=/^([A-G][#b]?m?)/.exec(intro);return m?m[1]:''})();
   const tr=/^([A-G][#b]?)/.exec(d.tom||'');const k=tr&&roots.has(tr[1])?d.tom:first;
-  const note=[d.capo?'Capo na '+d.capo+'ª casa (Cifra Club)':'',d.tom&&k!==d.tom?'No Cifra Club: tom '+d.tom:''].filter(Boolean).join('; ');
-  return {title_full:d.titulo||'Sem título',a:d.artista||'',comp:d.compositor||'',k,intro,note,raw,prop};
+  const x={title_full:d.titulo||'Sem título',a:d.artista||'',comp:d.compositor||'',k:d.capo?(d.tom||k):k,intro,note:'',raw,prop,video:d.video||'',src:d.fonte||''};
+  applyCapo(x,d.capo||0,d.forma||'');
+  if(!d.capo&&d.tom&&k!==d.tom)x.note='No Cifra Club: tom '+d.tom;
+  return x;
 }
+/* seletor de capotraste e o tom que soa */
+const capoOpts=c=>Array.from({length:10},(_,i)=>'<option value="'+i+'"'+(i===(+c||0)?' selected':'')+'>'+(i?i+'ª casa':'sem capo')+'</option>').join('');
+const capoHint=(k,c)=>{if(!(+c))return k?'soa em '+esc(k):'';const s=soundsIn(k,c);return s?'<b>soa em '+esc(s)+'</b> (formas de '+esc(k)+')':'informe o tom'};
 function viewUpload(){
   let items=[],audios=[];const global=new Set();
   view.innerHTML='<div class="page-pad"><h2 class="view">Enviar músicas</h2>'+
@@ -1015,7 +1094,8 @@ function viewUpload(){
       const tags=new Set(fileTags.concat(CSImport.tagsFromText(paren),paren?[]:CSImport.tagsFromText(base)).filter(t=>t!=='Adoração'||!paren));
       const match=CSImport.findMatch(it,SONGS);
       const lyric=it.raw.some(l=>l.trim()&&!CSImport.isChordLine(l));
-      items.push({file,fname,t:base,a:it.a,comp:it.comp||'',k:it.k,intro:it.intro,note:[it.note,paren&&!CSImport.tagsFromText(paren).length?paren:''].filter(Boolean).join('; '),raw:it.raw,prop:it.prop,tags,match,include:lyric,asNew:false,newId:CSImport.slugify(base,taken)});
+      const cx=it.capo!=null?{k:it.k,capo:it.capo,raw:it.raw,note:it.note,intro:it.intro}:applyCapo({k:it.k,raw:it.raw,note:it.note,intro:it.intro},0,'');
+      items.push({file,fname,t:base,a:it.a,comp:it.comp||'',k:cx.k,capo:cx.capo||0,video:it.video||'',srcUrl:it.src||'',intro:it.intro,note:[cx.note,paren&&!CSImport.tagsFromText(paren).length?paren:''].filter(Boolean).join('; '),raw:cx.raw,prop:it.prop,tags,match,include:lyric,asNew:false,newId:CSImport.slugify(base,taken)});
     }
     $('#glob').hidden=false;draw();
   }
@@ -1023,13 +1103,13 @@ function viewUpload(){
     const out=$('#out');
     out.innerHTML=items.map((x,i)=>'<div class="up'+(x.include?'':' off')+'" data-i="'+i+'"><div class="hd"><input type="checkbox" class="inc"'+(x.include?' checked':'')+' aria-label="Incluir"><input type="text" class="ti" value="'+esc(x.t)+'" aria-label="Título">'+
       (x.match&&!x.asNew?'<span class="st ref">Já existe: '+esc(x.match.t)+(x.match.a?', '+esc(x.match.a):'')+'</span>':'<span class="st nova">Nova</span>')+'</div>'+
-      '<div class="hd" style="margin-top:8px"><input type="text" class="ar" value="'+esc(x.a)+'" placeholder="Artista" aria-label="Artista" style="flex:1;min-width:140px"><input type="text" class="tm" value="'+esc(x.k)+'" placeholder="Tom" aria-label="Tom" style="width:80px"><span class="hint" style="margin:0">'+esc(x.fname)+'</span></div>'+
+      '<div class="hd" style="margin-top:8px"><input type="text" class="ar" value="'+esc(x.a)+'" placeholder="Artista" aria-label="Artista" style="flex:1;min-width:140px"><label class="mini">Tom da cifra<input type="text" class="tm" value="'+esc(x.k)+'" placeholder="Tom" aria-label="Tom das formas escritas" style="width:70px"></label><label class="mini">Capo<select class="cp" aria-label="Capotraste">'+capoOpts(x.capo)+'</select></label><span class="snd hint" style="margin:0">'+capoHint(x.k,x.capo)+'</span><span class="hint" style="margin:0">'+esc(x.fname)+'</span></div>'+
       (x.match?'<label class="hint" style="display:block;margin:8px 0 0"><input type="checkbox" class="asn"'+(x.asNew?' checked':'')+'> É outra música (ou outra versão): salvar como nova</label>':'')+
       '<div class="cl" style="margin-top:6px"></div><details><summary class="hint" style="cursor:pointer;margin:0">Ver cifra lida ('+x.raw.length+' linhas)'+(x.prop>2?', alinhamento recalculado':'')+'</summary><pre>'+esc(x.raw.slice(0,60).join('\n'))+'</pre></details></div>').join('')+
       audios.map((x,i)=>'<div class="up" data-a="'+i+'"><div class="hd"><b>♪ '+esc(x.file.name)+'</b><span class="hint" style="margin:0">áudio de referência</span></div><div class="hd" style="margin-top:8px"><input type="text" class="as" placeholder="Buscar a música deste áudio" aria-label="Buscar música"><select class="ass" aria-label="Música">'+audioOptions(x.sid,'')+'</select></div></div>').join('');
     $$('.up[data-i]',out).forEach(el=>{const x=items[+el.dataset.i];
       $('.inc',el).onchange=e=>{x.include=e.target.checked;el.classList.toggle('off',!x.include);act()};
-      $('.ti',el).oninput=e=>x.t=e.target.value;$('.ar',el).oninput=e=>x.a=e.target.value;$('.tm',el).oninput=e=>x.k=e.target.value;
+      $('.ti',el).oninput=e=>x.t=e.target.value;$('.ar',el).oninput=e=>x.a=e.target.value;$('.tm',el).oninput=e=>{x.k=e.target.value;$('.snd',el).innerHTML=capoHint(x.k,x.capo)};$('.cp',el).onchange=e=>{x.capo=+e.target.value;$('.snd',el).innerHTML=capoHint(x.k,x.capo)};
       const asn=$('.asn',el);if(asn)asn.onchange=e=>{x.asNew=e.target.checked;draw()};
       mountCloud($('.cl',el),x.tags,false);
     });
@@ -1051,7 +1131,7 @@ function viewUpload(){
     for(const x of inc){const tags=sortTags([...new Set([...x.tags,...g])]);
       if(x.match&&!x.asNew){const m=refs.get(x.match.id)||Object.assign({},x.match,{tags:[...(x.match.tags||[])]});for(const t of tags)if(!m.tags.includes(t))m.tags.push(t);m.tags=sortTags(m.tags);refs.set(m.id,m)}
       else{const review=[];if(x.prop>2)review.push('fonte proporcional no original: alinhamento recalculado');if(!x.k)review.push('tom não informado');
-        news.push({id:x.newId,t:x.t.trim()||'Sem título',a:x.a.trim(),comp:x.comp||'',k:x.k.trim(),intro:x.intro,note:x.note,raw:x.raw,tags:tags.length?tags:['Outros momentos'],c:null,review,src:x.fname,isNew:true})}}
+        news.push({id:x.newId,t:x.t.trim()||'Sem título',a:x.a.trim(),comp:x.comp||'',k:x.k.trim(),capo:x.capo||0,video:x.video||'',intro:x.intro,note:x.note,raw:x.raw,tags:tags.length?tags:['Outros momentos'],c:null,review,src:x.srcUrl||x.fname,isNew:true})}}
     const files=[...new Set(inc.map(x=>x.file).filter(Boolean))];
     const steps=files.length+(news.length?1:0)+(refs.size?1:0)+audios.filter(x=>x.sid).length;let done=0;const tick=()=>{done++;bar.style.width=Math.round(done/Math.max(1,steps)*100)+'%'};
     try{
@@ -1068,12 +1148,13 @@ function viewUpload(){
 
 /* ====================== administração ====================== */
 async function viewAdmin(){
-  view.innerHTML='<div class="page-pad"><h2 class="view">Administração</h2><div class="adm-top"><a class="btn gold" href="#/enviar">Enviar músicas</a><button class="btn" id="anm">Nova música</button><a class="btn" href="#/r/importar">Importar repertório</a>'+(isMaster()?'<a class="btn" href="#/eventos">Registro de eventos</a>':'')+'</div>'+
+  view.innerHTML='<div class="page-pad"><h2 class="view">Administração</h2><div class="adm-top"><a class="btn gold" href="#/enviar">Enviar músicas</a><button class="btn" id="anm">Nova música</button><a class="btn" href="#/r/importar">Importar repertório</a>'+(isMaster()?'<a class="btn" href="#/eventos">Registro de eventos</a>':'')+'<a class="btn" href="#/sugestoes" id="afor">Sugestões para o app</a></div>'+
     '<h3 class="grp">Músicas em avaliação</h3><div id="aq" class="users"><p class="hint">Carregando…</p></div>'+
     '<h3 class="grp">Sugestões de correção</h3><div id="as" class="users"><p class="hint">Carregando…</p></div>'+
     '<h3 class="grp">Pessoas <small id="ucount"></small></h3><p class="hint">Quem cria conta já entra como <b>colaborador</b>: envia músicas e sugere correções (que passam pela avaliação) e monta e compartilha repertórios. <b>Administradores</b> validam músicas e aplicam sugestões. Só o <b>Administrador Master</b> muda o perfil das pessoas.</p>'+
     '<div class="search usearch"><input id="uq" type="search" placeholder="Buscar pessoa por nome ou e-mail" aria-label="Buscar pessoa" autocomplete="off"></div><div id="us" class="users"><p class="hint">Carregando…</p></div>'+
     '<h3 class="grp">Compositores</h3><div id="cmp"></div>'+
+    '<h3 class="grp">Vídeos e áudios</h3><div id="vds"></div>'+
     '<h3 class="grp">Acervo</h3><p class="hint">'+SONGS.filter(s=>!pendingSong(s)).length+' músicas validadas na nuvem. Para carregar o acervo inicial, escolha o arquivo <b>acervo-inicial.json</b> da pasta do projeto. Músicas que já existem não são sobrescritas.</p>'+
     '<div class="btns"><label class="btn gold">Importar acervo (.json)<input type="file" id="ia" accept=".json,application/json" hidden></label><button class="btn ghost" id="ea">Exportar cópia de segurança</button></div><div id="ip"></div></div>';
   $('#ia').onchange=e=>importAcervo(e.target.files[0]);
@@ -1116,7 +1197,7 @@ async function viewAdmin(){
     });
   };
   $('#uq').oninput=e=>{uq=e.target.value;draw()};
-  drawQueue();drawComposers();
+  drawQueue();drawComposers();drawVideos();
   try{list=await be.perfis();list.forEach(p=>PERFIS_CACHE[p.id]=p.nome||p.email||'');store.set('perfisNomes',PERFIS_CACHE);draw();drawQueue()}catch(e){$('#us').innerHTML='<p class="msg err">'+esc(errMsg(e))+'</p>'}
   try{sugs=await be.suggestions();drawSugs()}catch(e){$('#as').innerHTML='<p class="msg err">'+esc(errMsg(e))+'</p>'}
 }
@@ -1146,6 +1227,28 @@ function drawComposers(msg){
   const ver=$('#cmp-ver',box);
   if(ver)ver.onclick=()=>{const l=$('#cmp-l',box);l.hidden=!l.hidden;if(!l.hidden)l.innerHTML=sem.sort((a,b)=>a.t.localeCompare(b.t,'pt')).map(s=>'<li><a href="#/m/'+encodeURIComponent(s.id)+'"><span class="t">'+esc(s.t)+'</span><span class="a">'+esc(s.a||'sem artista')+'</span></a></li>').join('')};
 }
+let vidBusy=false;
+function drawVideos(msg){
+  const box=$('#vds');if(!box)return;
+  const all=SONGS.filter(s=>!pendingSong(s)),com=all.filter(s=>s.video),sem=all.filter(s=>!s.video);
+  box.innerHTML='<p class="hint"><b>'+com.length+'</b> de '+all.length+' músicas com vídeo do YouTube. A busca usa o vídeo indicado na página da música no Cifra Club e, se não houver, o primeiro resultado do YouTube com título e artista. Quem abre uma música sem vídeo também dispara a busca dela; um link errado se troca em Editar música.</p>'+
+    '<div class="btns"><button class="btn gold" id="vd-go"'+(sem.length?'':' disabled')+'>Buscar vídeos que faltam</button></div>'+
+    '<div class="prog" id="vd-p" hidden><i></i></div><p class="hint" id="vd-m">'+(msg||'')+'</p>';
+  const go=$('#vd-go',box);
+  if(go)go.onclick=async()=>{
+    go.disabled=true;vidBusy=true;const p=$('#vd-p',box),bar=$('i',p),m=$('#vd-m',box);p.hidden=false;let achou=0,vistas=0,total=null,falhas=0;
+    try{
+      for(let k=0;k<200;k++){
+        let r;try{r=await be.findVideos()}catch(e){if(++falhas>2)throw e;await new Promise(ok=>setTimeout(ok,1500));continue}
+        falhas=0;const n=r.itens.length;vistas+=n;achou+=r.itens.filter(x=>x.video).length;
+        if(total==null)total=n+r.restantes;bar.style.width=Math.round(vistas/Math.max(1,total)*100)+'%';
+        m.textContent='Verificadas '+vistas+' de '+total+'. Vídeo encontrado em '+achou+'.';
+        if(!r.restantes||!n)break;
+      }
+      vidBusy=false;await syncAll(true);drawVideos('Busca concluída: vídeo encontrado em '+achou+' de '+vistas+' músicas.');
+    }catch(e){vidBusy=false;go.disabled=false;m.textContent='A busca parou: '+errMsg(e)+'. Toque de novo para continuar de onde parou.'}
+  };
+}
 async function importAcervo(f){
   if(!f)return;const ip=$('#ip');ip.innerHTML='<div class="prog"><i></i></div><p class="hint" id="ipt">Lendo arquivo…</p>';
   try{
@@ -1168,7 +1271,7 @@ async function logout(){
   try{sessionStorage.setItem('cs.saiu','1')}catch(e){}
   location.replace(location.pathname+'#/');location.reload();
 }
-function paintAccount(){const b=$('#conta');if(!b)return;b.classList.toggle('visit',!PERFIL);if(!PERFIL){b.textContent='Entrar';b.title='Entrar para enviar músicas e montar repertórios';return}b.textContent=((PERFIL.nome||PERFIL.email||'?').trim()[0]||'?').toUpperCase();b.title=PERFIL.nome||PERFIL.email||''}
+function paintAccount(){const b=$('#conta');if(!b)return;b.classList.toggle('visit',!PERFIL);if(!PERFIL){b.textContent='Entrar';b.title='Entrar para enviar músicas e montar repertórios';return}b.textContent=((PERFIL.nome||PERFIL.email||'?').trim()[0]||'?').toUpperCase();b.title=PERFIL.nome||PERFIL.email||'';paintAdminDot()}
 function openAccount(){
   if(!PERFIL){showGate('entrar');return}
   const p=PERFIL||{};
@@ -1176,9 +1279,10 @@ function openAccount(){
   const go=(href,ic,t,sub)=>mItem('',ic,t,sub,'',"button").replace('<button class="mi ','<button data-go="'+href+'" class="mi ');
   openModal(mHead(p.nome||'Minha conta',[p.email,papel,navigator.onLine?'':'sem internet agora'].filter(Boolean).join(' | '))+
     (canEdit()?mGroup([go('#/enviar','up','Enviar músicas','PDF, Word, texto ou link'),mItem('nm','edit','Nova música','digitar ou colar a cifra'),go('#/r/importar','list','Importar repertório','de PDF, Word ou link')],'Acervo'):'')+
-    mGroup([mItem('sy','sync','Atualizar agora','buscar músicas e repertórios novos'),mItem('offp','cloud','Off-line e espaço','o que está guardado no aparelho'),mItem('ex','text','Exibição','notação, acidentes, tamanho'),isAdmin()?go('#/admin','users','Administração','validar músicas, sugestões e pessoas'):'',isMaster()?go('#/eventos','list','Registro de eventos','quem fez o quê, e quando'):''],'Aplicativo')+
+    mGroup([mItem('sy','sync','Atualizar agora','buscar músicas e repertórios novos'),mItem('offp','cloud','Off-line e espaço','o que está guardado no aparelho'),mItem('ex','text','Exibição','notação, acidentes, tamanho'),isAdmin()?go('#/admin','users','Administração','validar músicas, sugestões e pessoas'):'',isMaster()?go('#/eventos','list','Registro de eventos','quem fez o quê, e quando'):'',go('#/sugestoes','forum','Sugestões para o app','ideias, problemas e perguntas da equipe')],'Aplicativo')+
     mGroup([mItem('out','out','Sair','continua podendo consultar as músicas','danger')]),
   m=>{$$('[data-go]',m).forEach(b=>b.onclick=()=>{closeModal();location.hash=b.dataset.go});
+    {const n=adminPending(),ab=$('[data-go="#/admin"]',m);if(n&&ab)ab.insertAdjacentHTML('beforeend','<span class="mbadge" aria-label="'+n+' pendências">'+n+'</span>')}
     if($('#nm'))$('#nm').onclick=()=>{closeModal();openEditor(null)};
     $('#sy').onclick=async()=>{closeModal();toast('Atualizando…');await syncAll();toast('Atualizado')};
     $('#ex').onclick=()=>{closeModal();pickDisplay(()=>{})};
@@ -1486,6 +1590,7 @@ function viewImportSet(){
           const s=updates.get(sid)||byId.get(sid);
           if(s&&!(s.tags||[]).includes(tag))updates.set(sid,Object.assign({},s,{tags:sortTags((s.tags||[]).concat(tag))}));
         }
+        capo=((byId.get(sid)||sg||{}).capo)||0;
         items.push({sid,semi:0,capo,note});
       }
       let sugN=0;
@@ -1578,6 +1683,8 @@ const IC=(()=>{
     fork:'<path d="M8 2v8a4 4 0 0 0 8 0V2"/><path d="M12 14v8"/>',
     word:'<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/><path d="m8 12 1.3 5 1.7-4 1.7 4 1.3-5"/>',
     close:'<path d="M6 6l12 12M18 6 6 18"/>',
+    grid:'<path d="M7 4v16M11 4v16M15 4v16M7 8h8M7 12h8"/><circle cx="11" cy="10" r="1.4" fill="currentColor"/>',
+    forum:'<path d="M4 5h12v9H9l-4 3v-3H4z"/><path d="M16 9h4v8h-1v3l-3-3h-5v-3"/>',
     back:'<path d="m15 18-6-6 6-6"/>',
     lock:'<rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>',
     globe:'<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/>',
@@ -1611,6 +1718,7 @@ function viewHome(){
       tile('#/r','list','Repertórios',nR+' montados')+
       tile('#/afinador','fork','Afinador','violão, guitarra e baixo')+
       (canEdit()?tile('#/enviar','up','Enviar músicas','PDF, Word ou link','wide'):'')+
+      tile('#/sugestoes','forum','Sugestões','ideias para o app','wide sug')+
       (nOff?tile('#/offline','cloud','Off-line',nOff+' repertório'+(nOff>1?'s':'')+' baixado'+(nOff>1?'s':''),'wide'):'')+
     '</nav></div>';
   $('.h-search').onsubmit=e=>{e.preventDefault();libState.q=$('#hq').value.trim();location.hash='#/biblioteca'};
@@ -1620,7 +1728,7 @@ function viewHome(){
     const ws=norm(q).split(/\s+/).filter(Boolean);const all=SONGS.filter(s=>ws.every(w=>searchIndex(s).includes(w)));
     const ti=s=>ws.every(w=>norm(s.t).includes(w))?0:1;all.sort((a,b)=>ti(a)-ti(b)||a.t.localeCompare(b.t,'pt'));
     res.classList.add('on');
-    res.innerHTML=all.length?all.slice(0,8).map(s=>'<a role="option" href="#/m/'+encodeURIComponent(s.id)+'"><b>'+esc(s.t)+'</b><small>'+esc([s.a,s.k?'Tom '+s.k:''].filter(Boolean).join(' | '))+'</small></a>').join('')+
+    res.innerHTML=all.length?all.slice(0,8).map(s=>'<a role="option" href="#/m/'+encodeURIComponent(s.id)+'"><b>'+esc(s.t)+'</b><small>'+esc([s.a,s.k?'Tom '+keyName(s,0):''].filter(Boolean).join(' | '))+'</small></a>').join('')+
       (all.length>8?'<a class="more" href="#/biblioteca" data-all>Ver as '+all.length+' músicas na Biblioteca</a>':''):'<p class="none">Nenhuma música com “'+esc(q)+'”.</p>';
     const m=$('[data-all]',res);if(m)m.onclick=()=>{libState.q=q}};
 }
@@ -1848,7 +1956,7 @@ async function approveSong(song,done){
 }
 async function rejectSong(song){
   const r=await be.rejectSong(song.id);
-  cacheSongs=cacheSongs.filter(x=>x.id!==song.id);persistSongs();refreshSongs();
+  cacheSongs=cacheSongs.filter(x=>x.id!==song.id);persistSongs();refreshSongs();paintAdminDot();
   setlists.forEach(sl=>{if(sl.items.some(it=>it.sid===song.id))sl.items=sl.items.filter(it=>it.sid!==song.id)});store.set('sets',setlists);
   if(r&&r.rotulos&&r.rotulos.length){TAGS=TAGS.filter(t=>!r.rotulos.includes(t.nome));store.set('tags',TAGS)}
   toast('Música recusada e apagada'+(r&&r.rotulos&&r.rotulos.length?', com '+r.rotulos.length+' rótulo(s) novo(s)':''));
@@ -1856,7 +1964,7 @@ async function rejectSong(song){
 }
 /* sugestão de correção: mostra o que muda antes de aplicar */
 function sugDiff(s,g){
-  const cur=toRow(s),d=g.data,lab={titulo:'Título',artista:'Artista',compositor:'Composição',tom:'Tom',intro:'Intro',nota:'Observação',rotulos:'Rótulos',categoria:'Categoria'};
+  const cur=toRow(s),d=g.data,lab={titulo:'Título',artista:'Artista',compositor:'Composição',capo:'Capotraste',video:'Vídeo',tom:'Tom',intro:'Intro',nota:'Observação',rotulos:'Rótulos',categoria:'Categoria'};
   const out=[];
   for(const k of Object.keys(lab)){const a=Array.isArray(cur[k])?cur[k].join(', '):(cur[k]||''),b=Array.isArray(d[k])?d[k].join(', '):(d[k]||'');if(a!==b)out.push('<li><b>'+lab[k]+':</b> <s>'+esc(a||'(vazio)')+'</s> → '+esc(b||'(vazio)')+'</li>')}
   const ca=(cur.cifra||[]).join('\n'),cb=(d.cifra||[]).join('\n');
@@ -1866,8 +1974,8 @@ function sugDiff(s,g){
 }
 function openSuggestion(g,after){
   const s=byId.get(g.sid);if(!s){toast('A música desta sugestão não existe mais');return}
-  const d=g.data;const n=Object.assign({},s,{t:d.titulo||s.t,a:d.artista||'',comp:d.compositor!=null?d.compositor:(s.comp||''),k:d.tom||'',intro:d.intro||'',note:d.nota||'',raw:d.cifra||s.raw,tags:d.rotulos||[],c:d.categoria||null});
-  const sheet=x=>'<div class="prevwrap"><div class="prevhd"><b>'+esc(x.t)+'</b>'+(x.k?' <span class="pill">Tom '+esc(x.k)+'</span>':'')+(x.a?'<small>'+esc(x.a)+'</small>':'')+'</div><div class="sheet scroll prev">'+songHTML(x,0,0)+'</div></div>';
+  const d=g.data;const n=Object.assign({},s,{t:d.titulo||s.t,a:d.artista||'',comp:d.compositor!=null?d.compositor:(s.comp||''),k:d.tom||'',capo:d.capo!=null?+d.capo:(s.capo||0),video:d.video||s.video||'',intro:d.intro||'',note:d.nota||'',raw:d.cifra||s.raw,tags:d.rotulos||[],c:d.categoria||null});
+  const sheet=x=>'<div class="prevwrap"><div class="prevhd"><b>'+esc(x.t)+'</b>'+(x.k?' <span class="pill">Tom '+esc(x.k)+'</span>':'')+(x.a?'<small>'+esc(x.a)+'</small>':'')+'</div><div class="sheet scroll prev">'+songHTML(x,0,x.capo||0)+'</div></div>';
   openModal(mHead('Sugestão de correção',s.t+(g.byName?', enviada por '+g.byName:''))+
     '<div class="chips segs" role="tablist"><button class="chip on" data-tab="nova" role="tab">Como vai ficar</button><button class="chip" data-tab="atual" role="tab">Versão atual</button><button class="chip" data-tab="dif" role="tab">O que mudou</button></div>'+
     '<div id="sgv"></div>'+
@@ -1876,8 +1984,8 @@ function openSuggestion(g,after){
     const show=t=>{$$('[data-tab]',m).forEach(b=>b.classList.toggle('on',b.dataset.tab===t));$('#sgv',m).innerHTML=t==='nova'?sheet(n):t==='atual'?sheet(s):sugDiff(s,g)};
     $$('[data-tab]',m).forEach(b=>b.onclick=()=>show(b.dataset.tab));show('nova');
     m.querySelector('.box,.sheetbox,.modal-box')&&m.querySelector('.box,.sheetbox,.modal-box').classList.add('wide');
-    $('#sg-ok',m).onclick=async()=>{try{await be.resolveSuggestion(g.id,true);n.upd=new Date().toISOString();mergeSongs([n]);closeModal();toast('Sugestão aplicada');after&&after()}catch(e){toast(errMsg(e))}};
-    $('#sg-no',m).onclick=async()=>{try{await be.resolveSuggestion(g.id,false);closeModal();toast('Sugestão descartada');after&&after()}catch(e){toast(errMsg(e))}};
+    $('#sg-ok',m).onclick=async()=>{try{await be.resolveSuggestion(g.id,true);n.upd=new Date().toISOString();mergeSongs([n]);closeModal();toast('Sugestão aplicada');refreshAdminCounts();after&&after()}catch(e){toast(errMsg(e))}};
+    $('#sg-no',m).onclick=async()=>{try{await be.resolveSuggestion(g.id,false);closeModal();toast('Sugestão descartada');refreshAdminCounts();after&&after()}catch(e){toast(errMsg(e))}};
   });
 }
 
@@ -1969,6 +2077,203 @@ async function viewEvents(){
     const lines=[['Data','Hora','Nome','Login (e-mail)','Ação','Sobre','Detalhes'].map(c).join(';')].concat(rows.map(e=>{const d=new Date(e.quando);return[d.toLocaleDateString('pt-BR'),d.toLocaleTimeString('pt-BR'),e.usuario_nome,e.usuario_email,(EV[e.acao]||[e.acao])[0],e.alvo_nome,evDetail(e)].map(c).join(';')}));
     download('cifra-smart-eventos-'+today()+'.csv','\ufeff'+lines.join('\r\n'),'text/csv;charset=utf-8')};
   load();
+}
+
+/* ====================== desenho dos acordes (violão) ====================== */
+/* cordas: E A D G B e (grave → aguda); -1 = não tocar, 0 = solta */
+const OPEN_SHAPES={
+  'C':[-1,3,2,0,1,0],'C7':[-1,3,2,3,1,0],'Cmaj7':[-1,3,2,0,0,0],'Cadd9':[-1,3,2,0,3,0],'C/E':[0,3,2,0,1,0],'C/G':[3,3,2,0,1,0],
+  'D':[-1,-1,0,2,3,2],'Dm':[-1,-1,0,2,3,1],'D7':[-1,-1,0,2,1,2],'Dm7':[-1,-1,0,2,1,1],'Dmaj7':[-1,-1,0,2,2,2],'Dsus4':[-1,-1,0,2,3,3],'Dsus2':[-1,-1,0,2,3,0],'D/F#':[2,-1,0,2,3,2],'D/A':[-1,0,0,2,3,2],
+  'E':[0,2,2,1,0,0],'Em':[0,2,2,0,0,0],'E7':[0,2,0,1,0,0],'Em7':[0,2,0,0,0,0],'Esus4':[0,2,2,2,0,0],'Emaj7':[0,2,1,1,0,0],'Em/D':[-1,-1,0,0,0,0],
+  'F':[1,3,3,2,1,1],'Fmaj7':[-1,-1,3,2,1,0],'F/C':[-1,3,3,2,1,1],
+  'G':[3,2,0,0,0,3],'G7':[3,2,0,0,0,1],'Gmaj7':[3,2,0,0,0,2],'G/B':[-1,2,0,0,0,3],'G/D':[-1,-1,0,0,0,3],'Gsus4':[3,3,0,0,1,3],'Gadd9':[3,0,0,2,0,3],
+  'A':[-1,0,2,2,2,0],'Am':[-1,0,2,2,1,0],'A7':[-1,0,2,0,2,0],'Am7':[-1,0,2,0,1,0],'Amaj7':[-1,0,2,1,2,0],'Asus4':[-1,0,2,2,3,0],'Asus2':[-1,0,2,2,0,0],'A/C#':[-1,4,2,2,2,0],'Am/G':[3,0,2,2,1,0],'A/E':[0,0,2,2,2,0],
+  'B7':[-1,2,1,2,0,2],'Bm':[-1,2,4,4,3,2],'Bm7':[-1,2,0,2,0,2]
+};
+/* formas móveis: E (fundamental na 6ª corda) e A (fundamental na 5ª) */
+const MOVE={
+  E:{M:[0,2,2,1,0,0],m:[0,2,2,0,0,0],'7':[0,2,0,1,0,0],m7:[0,2,0,0,0,0],maj7:[0,2,1,1,0,0],sus4:[0,2,2,2,0,0],'5':[0,2,2,-1,-1,-1],'6':[0,2,2,1,2,0]},
+  A:{M:[-1,0,2,2,2,0],m:[-1,0,2,2,1,0],'7':[-1,0,2,0,2,0],m7:[-1,0,2,0,1,0],maj7:[-1,0,2,1,2,0],sus4:[-1,0,2,2,3,0],sus2:[-1,0,2,2,0,0],add9:[-1,0,2,2,0,0],dim:[-1,0,1,2,1,-1],m7b5:[-1,0,1,0,1,-1],'5':[-1,0,2,2,-1,-1],'6':[-1,0,2,2,2,2]}
+};
+const SHARPN=['C','C#','D','D#','E','F','F#','G','G#','A','A#','B'];
+function chordQuality(suf){
+  const s=String(suf||'').replace(/[()]/g,'');
+  if(/^m7b5|ø/.test(s))return'm7b5';
+  if(/^(dim|º|°)/.test(s))return'dim';
+  if(/^m(?!aj)/.test(s)){if(/7/.test(s)&&!/7M|maj7/.test(s))return'm7';return'm'}
+  if(/7M|maj7|7\+/.test(s))return'maj7';
+  if(/^7?sus4|^4|^7\(?4/.test(s))return/7/.test(s)?'7':'sus4';
+  if(/^(sus2|2)$/.test(s))return'sus2';
+  if(/^(add9|9|2)/.test(s))return'add9';
+  if(/^7/.test(s))return'7';
+  if(/^5$/.test(s))return'5';
+  if(/^6/.test(s))return'6';
+  return'M';
+}
+function chordShape(sym){
+  const m=/^\(?([A-G][#b]?)(.*?)(?:\/([A-G][#b]?))?\)?$/.exec(String(sym).trim());if(!m)return null;
+  const pc=PC[m[1]];if(pc==null)return null;const q=chordQuality(m[2]);
+  const root=SHARPN[pc],bass=m[3]?SHARPN[PC[m[3]]]:'';
+  const qn={M:'',m:'m','7':'7',m7:'m7',maj7:'maj7',sus4:'sus4',sus2:'sus2',add9:'add9',dim:'dim',m7b5:'m7b5','5':'5','6':'6'}[q];
+  if(bass&&OPEN_SHAPES[root+qn+'/'+bass])return{frets:OPEN_SHAPES[root+qn+'/'+bass],base:1};
+  if(OPEN_SHAPES[root+qn])return{frets:OPEN_SHAPES[root+qn],base:1};
+  if(!qn&&q!=='M'&&OPEN_SHAPES[root])return{frets:OPEN_SHAPES[root],base:1};
+  const opts=[];
+  for(const [str,open] of [['E',4],['A',9]]){const t=MOVE[str][q]||MOVE[str][q==='add9'||q==='sus2'?'M':q==='dim'||q==='m7b5'?'m':'M'];if(!t)continue;const f=mod(pc-open);opts.push({f,frets:t.map(x=>x<0?-1:x+f),barre:f>0?f:0})}
+  if(!opts.length)return null;opts.sort((a,b)=>a.f-b.f);const o=opts[0];
+  return{frets:o.frets,barre:o.barre};
+}
+function chordSVG(name,shape){
+  const fr=shape.frets,played=fr.filter(x=>x>0);const max=played.length?Math.max(...played):0,min=played.length?Math.min(...played):0;
+  const base=max<=4?1:min;const W=62,H=78,x0=10,y0=18,dx=8.4,dy=12,N=5;
+  let g='<svg viewBox="0 0 '+W+' '+H+'" width="'+W+'" height="'+H+'" role="img" aria-label="Acorde '+esc(name)+'">';
+  for(let i=0;i<6;i++)g+='<line x1="'+(x0+i*dx)+'" y1="'+y0+'" x2="'+(x0+i*dx)+'" y2="'+(y0+dy*N)+'"/>';
+  for(let j=0;j<=N;j++)g+='<line x1="'+x0+'" y1="'+(y0+j*dy)+'" x2="'+(x0+5*dx)+'" y2="'+(y0+j*dy)+'"'+(j===0&&base===1?' class="nut"':'')+'/>';
+  if(base>1)g+='<text x="'+(x0+5*dx+3)+'" y="'+(y0+dy*.75)+'" class="bf">'+base+'</text>';
+  if(shape.barre&&shape.barre>=base){const cols=fr.map((v,i)=>v===shape.barre?i:-1).filter(i=>i>=0);if(cols.length>1){const y=y0+(shape.barre-base+.5)*dy;g+='<rect x="'+(x0+cols[0]*dx-3)+'" y="'+(y-3.2)+'" width="'+((cols[cols.length-1]-cols[0])*dx+6)+'" height="6.4" rx="3.2"/>'}}
+  fr.forEach((v,i)=>{const x=x0+i*dx;if(v<0)g+='<text x="'+x+'" y="'+(y0-5)+'" class="mx">×</text>';else if(v===0)g+='<circle cx="'+x+'" cy="'+(y0-7)+'" r="2.4" class="op"/>';else g+='<circle cx="'+x+'" cy="'+(y0+(v-base+.5)*dy)+'" r="3.3"/>'});
+  return g+'</svg>';
+}
+/* tira de acordes da música, na ordem em que aparecem, já no tom e capo escolhidos */
+function chordStrip(song,semi,capo){
+  const tf=chordFn(song,semi,capo);const seen=new Set(),names=[];
+  for(const c of songChords(song)){const n=tf(c);if(!seen.has(n)){seen.add(n);names.push(n)}}
+  const cells=names.slice(0,24).map(n=>{const sh=chordShape(n);return sh?'<figure class="cd"><figcaption>'+esc(n)+'</figcaption>'+chordSVG(n,sh)+'</figure>':''}).filter(Boolean);
+  return cells.length?'<div class="cdg" aria-label="Desenhos dos acordes">'+cells.join('')+'</div>':'';
+}
+let showDiagrams=store.get('diagramas',true);
+
+/* ====================== vídeo / áudio da música (YouTube) ====================== */
+let miniEl=null;
+function closeMini(){if(miniEl){miniEl.remove();miniEl=null}}
+function openMini(song){
+  closeMini();
+  miniEl=document.createElement('div');miniEl.className='mini';miniEl.setAttribute('role','region');miniEl.setAttribute('aria-label','Vídeo da música');
+  miniEl.innerHTML='<div class="mini-hd"><b>'+esc(song.t)+'</b><button class="mini-b" data-m="min" aria-label="Minimizar vídeo">–</button><button class="mini-b" data-m="x" aria-label="Fechar vídeo">'+IC.close+'</button></div>'+
+    '<div class="mini-v"><iframe src="https://www.youtube-nocookie.com/embed/'+encodeURIComponent(song.video)+'?autoplay=1&playsinline=1&rel=0&modestbranding=1" title="Vídeo: '+esc(song.t)+'" allow="autoplay; encrypted-media; picture-in-picture" allowfullscreen></iframe></div>';
+  document.body.appendChild(miniEl);
+  $('[data-m=x]',miniEl).onclick=closeMini;
+  $('[data-m=min]',miniEl).onclick=()=>{const m=miniEl.classList.toggle('small');$('[data-m=min]',miniEl).textContent=m?'▢':'–';$('[data-m=min]',miniEl).setAttribute('aria-label',m?'Mostrar vídeo':'Minimizar vídeo')};
+}
+async function songVideo(song,btn){
+  if(song.video){if(miniEl)closeMini();else openMini(song);return}
+  if(!logged()||!navigator.onLine){window.open('https://www.youtube.com/results?search_query='+encodeURIComponent(song.t+' '+(song.a||'')),'_blank','noopener');return}
+  btn.disabled=true;btn.classList.add('busy');
+  try{const r=await be.findVideo(song.id);const v=r&&r.itens&&r.itens[0]&&r.itens[0].video;
+    if(v){song.video=v;mergeSongs([Object.assign({},song,{video:v})]);openMini(song);btn.classList.add('has')}
+    else{toast('Não achei vídeo desta música. Você pode colar um link do YouTube em Editar música.')}}
+  catch(e){toast(errMsg(e))}
+  btn.disabled=false;btn.classList.remove('busy');
+}
+
+/* ====================== bolinha dourada da administração ====================== */
+let adminCounts={sug:0,forum:0};
+async function refreshAdminCounts(){
+  if(!isAdmin()){paintAdminDot();return}
+  try{adminCounts=await be.adminCounts()}catch(e){}
+  paintAdminDot();
+}
+function adminPending(){return isAdmin()?SONGS.filter(pendingSong).length+adminCounts.sug+adminCounts.forum:0}
+function paintAdminDot(){
+  const n=adminPending(),b=$('#conta');if(!b)return;
+  b.classList.toggle('dot',n>0);b.setAttribute('data-n',n>99?'99+':String(n));
+  if(n>0)b.setAttribute('aria-label','Minha conta: '+n+' pendência'+(n>1?'s':'')+' na administração');else b.removeAttribute('data-n');
+}
+
+/* ====================== sugestões para o aplicativo (fórum) ====================== */
+const F_TIPO={ideia:'Ideia',problema:'Problema',pergunta:'Pergunta'};
+const F_SIT={nova:'Nova',analise:'Em análise',planejada:'Planejada',feita:'Feita',recusada:'Não será feita'};
+const F_ABERTAS=['nova','analise','planejada'];
+let forumState={q:'',tipo:'',sit:'abertas',ord:'apoio'},forumCache=null,forumVotes=new Set();
+function fAgo(iso){const d=new Date(iso),s=(Date.now()-d)/1000;if(s<60)return'agora';if(s<3600)return'há '+Math.floor(s/60)+' min';if(s<86400)return'há '+Math.floor(s/3600)+' h';if(s<86400*7){const n=Math.floor(s/86400);return'há '+n+' dia'+(n>1?'s':'')}return d.toLocaleDateString('pt-BR')}
+function fChips(t){return'<span class="fchip t-'+t.tipo+'">'+F_TIPO[t.tipo]+'</span><span class="fchip s-'+t.sit+'">'+F_SIT[t.sit]+'</span>'+(t.hid?'<span class="fchip s-oculto">Oculto</span>':'')}
+function fVoteBtn(t){const on=forumVotes.has(t.id);return'<button class="fvote'+(on?' on':'')+'" data-v="'+t.id+'" aria-pressed="'+on+'" aria-label="'+(on?'Retirar apoio':'Apoiar')+': '+esc(t.t)+'"><span class="ar">▲</span><b>'+t.votes+'</b><small>'+(on?'apoiado':'apoiar')+'</small></button>'}
+async function fVote(id,after){
+  if(needLogin('apoiar sugestões'))return;
+  const t=(forumCache||[]).find(x=>x.id===id);const on=!forumVotes.has(id);
+  on?forumVotes.add(id):forumVotes.delete(id);if(t)t.votes+=on?1:-1;after();
+  try{await be.vote(id,on)}catch(e){on?forumVotes.delete(id):forumVotes.add(id);if(t)t.votes-=on?1:-1;after();toast(errMsg(e))}
+}
+async function loadForum(){
+  const [ts,vs]=await Promise.all([be.topics(),logged()?be.myVotes().catch(()=>[]):Promise.resolve([])]);
+  forumCache=ts;forumVotes=new Set(vs);return ts;
+}
+function viewForum(){
+  view.innerHTML='<div class="page-pad forum"><h2 class="view">Sugestões para o app</h2>'+
+    '<p class="hint" style="margin-top:-6px">Ideias, problemas e perguntas sobre o Cifra Smart. Apoie o que você também quer: os administradores respondem e mostram em que pé está.</p>'+
+    '<div class="adm-top"><button class="btn gold" id="fnew">Nova sugestão</button></div>'+
+    '<div class="search"><input id="fq" type="search" placeholder="Buscar nas sugestões" aria-label="Buscar nas sugestões" autocomplete="off" value="'+esc(forumState.q)+'"></div>'+
+    '<div class="fbar"><div class="chips" role="tablist" aria-label="Tipo">'+[['','Todas'],['ideia','Ideias'],['problema','Problemas'],['pergunta','Perguntas']].map(([k,l])=>'<button class="chip'+(forumState.tipo===k?' on':'')+'" data-tp="'+k+'" role="tab" aria-selected="'+(forumState.tipo===k)+'">'+l+'</button>').join('')+'</div>'+
+    '<div class="fsel"><label><span class="sr">Situação</span><select id="fsit"><option value="abertas">Em aberto</option><option value="feita">Feitas</option><option value="recusada">Não serão feitas</option><option value="">Todas</option></select></label>'+
+    '<label><span class="sr">Ordenar</span><select id="ford"><option value="apoio">Mais apoiadas</option><option value="recente">Mais recentes</option><option value="ativa">Com atividade recente</option></select></label></div></div>'+
+    '<ul class="flist" id="fl"><li class="hint">Carregando…</li></ul></div>';
+  $('#fsit').value=forumState.sit;$('#ford').value=forumState.ord;
+  const draw=()=>{
+    const el=$('#fl');if(!el)return;
+    if(!forumCache){el.innerHTML='<li class="empty">'+(navigator.onLine?'Carregando…':'As sugestões precisam de internet. Conecte-se para ver e participar.')+'</li>';return}
+    const ws=norm(forumState.q).split(/\s+/).filter(Boolean);
+    let list=forumCache.filter(t=>(!forumState.tipo||t.tipo===forumState.tipo)&&(!forumState.sit||(forumState.sit==='abertas'?F_ABERTAS.includes(t.sit):t.sit===forumState.sit))&&(!ws.length||ws.every(w=>norm(t.t+' '+t.txt+' '+t.byName).includes(w))));
+    const o=forumState.ord;list.sort(o==='recente'?(a,b)=>b.at.localeCompare(a.at):o==='ativa'?(a,b)=>b.upd.localeCompare(a.upd):(a,b)=>b.votes-a.votes||b.at.localeCompare(a.at));
+    el.innerHTML=list.length?list.map(t=>'<li class="ftopic">'+fVoteBtn(t)+'<a href="#/sugestoes/'+t.id+'"><span class="ft">'+esc(t.t)+'</span><span class="fm">'+fChips(t)+'<span>'+esc(t.byName||'Alguém da equipe')+', '+fAgo(t.at)+'</span>'+(t.ncom?'<span class="fc">'+t.ncom+' comentário'+(t.ncom>1?'s':'')+'</span>':'')+(t.resp?'<span class="fr">respondida</span>':'')+'</span></a></li>').join(''):
+      '<li class="empty">'+(forumCache.length?'Nada com esses filtros.':'Ainda não há sugestões. Que tal a primeira? Conte o que facilitaria o uso do app no dia a dia do ministério.')+'</li>';
+    $$('[data-v]',el).forEach(b=>b.onclick=()=>fVote(b.dataset.v,draw));
+  };
+  $$('[data-tp]').forEach(b=>b.onclick=()=>{forumState.tipo=b.dataset.tp;$$('[data-tp]').forEach(x=>{x.classList.toggle('on',x===b);x.setAttribute('aria-selected',x===b)});draw()});
+  $('#fq').oninput=e=>{forumState.q=e.target.value;draw()};
+  $('#fsit').onchange=e=>{forumState.sit=e.target.value;draw()};
+  $('#ford').onchange=e=>{forumState.ord=e.target.value;draw()};
+  $('#fnew').onclick=()=>{if(needLogin('enviar sugestões'))return;openTopicForm(null)};
+  draw();
+  if(navigator.onLine&&be)loadForum().then(draw).catch(e=>{const el=$('#fl');if(el)el.innerHTML='<li class="empty">Não foi possível carregar: '+esc(errMsg(e))+'</li>'});
+}
+function openTopicForm(t){
+  const tp=t?t.tipo:'ideia';
+  openModal('<h3>'+(t?'Editar sugestão':'Nova sugestão')+'</h3>'+
+    '<div class="field"><span class="lb">Tipo</span><div class="chips segs" role="radiogroup">'+Object.entries(F_TIPO).map(([k,l])=>'<button class="chip'+(k===tp?' on':'')+'" data-k="'+k+'" role="radio" aria-checked="'+(k===tp)+'">'+l+'</button>').join('')+'</div></div>'+
+    '<div class="field"><label for="ftt">Título</label><input id="ftt" maxlength="140" value="'+esc(t?t.t:'')+'" placeholder="Em uma frase: o que você quer ou o que aconteceu"></div>'+
+    '<div class="field"><label for="ftx">Detalhes</label><textarea id="ftx" rows="6" maxlength="4000" placeholder="Para um problema: em qual tela, o que você fez e o que apareceu. Para uma ideia: em que momento ela ajudaria.">'+esc(t?t.txt:'')+'</textarea></div>'+
+    '<div class="btns"><button class="btn gold" id="fok">'+(t?'Salvar':'Publicar sugestão')+'</button><button class="btn ghost" id="fcx">Cancelar</button></div>',
+  m=>{let k=tp;$$('[data-k]',m).forEach(b=>b.onclick=()=>{k=b.dataset.k;$$('[data-k]',m).forEach(x=>{x.classList.toggle('on',x===b);x.setAttribute('aria-checked',x===b)})});
+    $('#fcx',m).onclick=closeModal;$('#ftt',m).focus();
+    $('#fok',m).onclick=async()=>{const titulo=$('#ftt',m).value.trim(),texto=$('#ftx',m).value.trim();if(titulo.length<3){toast('Escreva um título com pelo menos 3 letras');$('#ftt',m).focus();return}
+      $('#fok',m).disabled=true;
+      try{if(t){const n=await be.editTopic(t.id,{tipo:k,titulo,texto});closeModal();toast('Sugestão salva');viewTopic(n.id)}
+        else{const n=await be.newTopic({tipo:k,titulo,texto});if(forumCache)forumCache.unshift(n);closeModal();toast('Sugestão publicada');location.hash='#/sugestoes/'+n.id}}
+      catch(e){$('#fok',m).disabled=false;toast(errMsg(e))}};
+  });
+}
+async function viewTopic(id){
+  view.innerHTML='<div class="page-pad forum"><a class="backlnk" href="#/sugestoes">'+IC.back+' Sugestões</a><div id="ftop"><p class="hint">Carregando…</p></div></div>';
+  if(!navigator.onLine||!be){$('#ftop').innerHTML='<p class="empty">As sugestões precisam de internet.</p>';return}
+  let t,cs;
+  try{[t,cs]=await Promise.all([be.topic(id),be.comments(id)]);if(logged()&&!forumCache)forumVotes=new Set(await be.myVotes().catch(()=>[]))}
+  catch(e){$('#ftop').innerHTML='<p class="empty">Não foi possível carregar: '+esc(errMsg(e))+'</p>';return}
+  const box=$('#ftop');if(!box)return;
+  if(!t){box.innerHTML='<p class="empty">Esta sugestão não existe mais.</p>';return}
+  if(forumCache){const i=forumCache.findIndex(x=>x.id===t.id);if(i>=0)forumCache[i]=t}else forumCache=null;
+  const mine=PERFIL&&t.by===PERFIL.id,adm=isAdmin();
+  const draw=()=>{
+    box.innerHTML='<article class="fdet"><div class="fhd">'+fVoteBtn(t)+'<div><h2 class="view">'+esc(t.t)+'</h2><div class="fm">'+fChips(t)+'<span>'+esc(t.byName||'Alguém da equipe')+', '+fAgo(t.at)+'</span></div></div></div>'+
+      (t.txt?'<div class="ftxt">'+esc(t.txt)+'</div>':'')+
+      (t.resp?'<div class="fresp"><b>Resposta da equipe</b><div>'+esc(t.resp)+'</div></div>':'')+
+      ((mine||adm)?'<div class="btns fown">'+(mine?'<button class="btn ghost" id="fed">Editar</button>':'')+'<button class="btn ghost danger" id="fdel">Apagar</button></div>':'')+
+      (adm?'<section class="fadm"><h3 class="grp">Andamento (administração)</h3><div class="grid2"><div class="field"><label for="fas">Situação</label><select id="fas">'+Object.entries(F_SIT).map(([k,l])=>'<option value="'+k+'"'+(k===t.sit?' selected':'')+'>'+l+'</option>').join('')+'</select></div></div>'+
+        '<div class="field"><label for="far">Resposta para quem sugeriu</label><textarea id="far" rows="3" maxlength="2000" placeholder="Ex.: Entrou na próxima versão. Obrigado!">'+esc(t.resp)+'</textarea></div>'+
+        '<div class="btns"><button class="btn gold" id="fasv">Salvar andamento</button><button class="btn ghost" id="fhide">'+(t.hid?'Mostrar para todos':'Ocultar da lista')+'</button></div></section>':'')+
+      '</article><h3 class="grp">Comentários <small>'+cs.length+'</small></h3><ul class="fcoms">'+(cs.length?cs.map(c=>'<li'+(c.hid?' class="hid"':'')+'><div class="fm"><b>'+esc(c.byName||'Alguém da equipe')+'</b><span>'+fAgo(c.at)+'</span>'+(c.hid?'<span class="fchip s-oculto">Oculto</span>':'')+
+        ((PERFIL&&c.by===PERFIL.id)||adm?'<span class="cact">'+(adm?'<button class="lnk" data-ch="'+c.id+'">'+(c.hid?'Mostrar':'Ocultar')+'</button>':'')+'<button class="lnk danger" data-cd="'+c.id+'">Apagar</button></span>':'')+'</div><div class="ftxt">'+esc(c.txt)+'</div></li>').join(''):'<li class="hint">Ninguém comentou ainda.</li>')+'</ul>'+
+      (logged()?'<div class="fnewc"><label for="fct" class="sr">Seu comentário</label><textarea id="fct" rows="3" maxlength="2000" placeholder="Comente, complemente ou conte se aconteceu com você também"></textarea><div class="btns"><button class="btn gold" id="fcs">Comentar</button></div></div>':'<p class="hint"><a href="#" id="flog">Entre com sua conta</a> para apoiar e comentar.</p>');
+    $$('[data-v]',box).forEach(b=>b.onclick=()=>{if(needLogin('apoiar sugestões'))return;const on=!forumVotes.has(t.id);on?forumVotes.add(t.id):forumVotes.delete(t.id);t.votes+=on?1:-1;draw();be.vote(t.id,on).catch(e=>{on?forumVotes.delete(t.id):forumVotes.add(t.id);t.votes-=on?1:-1;draw();toast(errMsg(e))})});
+    if($('#flog'))$('#flog').onclick=e=>{e.preventDefault();needLogin('apoiar e comentar')};
+    if($('#fed'))$('#fed').onclick=()=>openTopicForm(t);
+    if($('#fdel'))$('#fdel').onclick=()=>askConfirm('Apagar a sugestão “'+t.t+'” e os comentários dela?',async()=>{try{await be.dropTopic(t.id);if(forumCache)forumCache=forumCache.filter(x=>x.id!==t.id);toast('Sugestão apagada');refreshAdminCounts();location.hash='#/sugestoes'}catch(e){toast(errMsg(e))}});
+    if($('#fasv'))$('#fasv').onclick=async()=>{try{t=await be.editTopic(t.id,{situacao:$('#fas').value,resposta:$('#far').value.trim()});toast('Andamento salvo');refreshAdminCounts();draw()}catch(e){toast(errMsg(e))}};
+    if($('#fhide'))$('#fhide').onclick=async()=>{try{t=await be.editTopic(t.id,{oculto:!t.hid});toast(t.hid?'Sugestão oculta da lista':'Sugestão visível para todos');refreshAdminCounts();draw()}catch(e){toast(errMsg(e))}};
+    $$('[data-cd]',box).forEach(b=>b.onclick=()=>askConfirm('Apagar este comentário?',async()=>{try{await be.dropComment(b.dataset.cd);cs=cs.filter(c=>c.id!==b.dataset.cd);t.ncom=Math.max(0,t.ncom-1);draw()}catch(e){toast(errMsg(e))}}));
+    $$('[data-ch]',box).forEach(b=>b.onclick=async()=>{const c=cs.find(x=>x.id===b.dataset.ch);try{await be.editComment(c.id,{oculto:!c.hid});c.hid=!c.hid;draw()}catch(e){toast(errMsg(e))}});
+    if($('#fcs'))$('#fcs').onclick=async()=>{const v=$('#fct').value.trim();if(!v){$('#fct').focus();return}$('#fcs').disabled=true;try{const c=await be.comment(t.id,v);cs.push(c);t.ncom++;draw();toast('Comentário publicado')}catch(e){$('#fcs').disabled=false;toast(errMsg(e))}};
+  };
+  draw();
 }
 
 /* inicia o app depois que todas as partes foram carregadas */

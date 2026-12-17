@@ -22,6 +22,8 @@ const IC=(()=>{
     fork:'<path d="M8 2v8a4 4 0 0 0 8 0V2"/><path d="M12 14v8"/>',
     word:'<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/><path d="m8 12 1.3 5 1.7-4 1.7 4 1.3-5"/>',
     close:'<path d="M6 6l12 12M18 6 6 18"/>',
+    grid:'<path d="M7 4v16M11 4v16M15 4v16M7 8h8M7 12h8"/><circle cx="11" cy="10" r="1.4" fill="currentColor"/>',
+    forum:'<path d="M4 5h12v9H9l-4 3v-3H4z"/><path d="M16 9h4v8h-1v3l-3-3h-5v-3"/>',
     back:'<path d="m15 18-6-6 6-6"/>',
     lock:'<rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>',
     globe:'<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/>',
@@ -55,6 +57,7 @@ function viewHome(){
       tile('#/r','list','Repertórios',nR+' montados')+
       tile('#/afinador','fork','Afinador','violão, guitarra e baixo')+
       (canEdit()?tile('#/enviar','up','Enviar músicas','PDF, Word ou link','wide'):'')+
+      tile('#/sugestoes','forum','Sugestões','ideias para o app','wide sug')+
       (nOff?tile('#/offline','cloud','Off-line',nOff+' repertório'+(nOff>1?'s':'')+' baixado'+(nOff>1?'s':''),'wide'):'')+
     '</nav></div>';
   $('.h-search').onsubmit=e=>{e.preventDefault();libState.q=$('#hq').value.trim();location.hash='#/biblioteca'};
@@ -64,7 +67,7 @@ function viewHome(){
     const ws=norm(q).split(/\s+/).filter(Boolean);const all=SONGS.filter(s=>ws.every(w=>searchIndex(s).includes(w)));
     const ti=s=>ws.every(w=>norm(s.t).includes(w))?0:1;all.sort((a,b)=>ti(a)-ti(b)||a.t.localeCompare(b.t,'pt'));
     res.classList.add('on');
-    res.innerHTML=all.length?all.slice(0,8).map(s=>'<a role="option" href="#/m/'+encodeURIComponent(s.id)+'"><b>'+esc(s.t)+'</b><small>'+esc([s.a,s.k?'Tom '+s.k:''].filter(Boolean).join(' | '))+'</small></a>').join('')+
+    res.innerHTML=all.length?all.slice(0,8).map(s=>'<a role="option" href="#/m/'+encodeURIComponent(s.id)+'"><b>'+esc(s.t)+'</b><small>'+esc([s.a,s.k?'Tom '+keyName(s,0):''].filter(Boolean).join(' | '))+'</small></a>').join('')+
       (all.length>8?'<a class="more" href="#/biblioteca" data-all>Ver as '+all.length+' músicas na Biblioteca</a>':''):'<p class="none">Nenhuma música com “'+esc(q)+'”.</p>';
     const m=$('[data-all]',res);if(m)m.onclick=()=>{libState.q=q}};
 }
