@@ -254,6 +254,33 @@ function applyCapo(x,declaredCapo,forma){
   x.k=g&&mod(d.pc-capo)===g.pc?nm(g.pc,g.minor):nm(d.pc-capo,d.minor);
   return x;
 }
+/* ---- capotraste com o TOM como referência obrigatória ----
+   O tom é como a música soa. Com capo na casa N, as formas (acordes escritos) ficam N semitons abaixo:
+   capo 5 + tom C = formas de G (G na 5ª casa soa C). Trocar o tom move as formas; trocar o capo também move as formas,
+   e a música continua soando no tom escolhido. */
+const keyStr=(pc,minor)=>noteName(pc,useFlats(pc,minor))+(minor?'m':'');
+function formaDe(tom,capo){const t=keyInfo(tom);return t?keyStr(t.pc-(+capo||0),t.minor):''}
+/* transpõe uma linha de acordes mantendo cada acorde na coluna em que estava (e a letra alinhada embaixo) */
+function trLine(line,semi,flat){
+  if(!semi||!line)return line;
+  if(!isChordLine(line))return line; /* letra ("Em Ti", "E o Espírito") nunca é transposta */
+  let out='';const re=/\S+/g;let m;
+  while((m=re.exec(line))){const t=CHORD_RE.test(m[0])?trChord(m[0],semi,flat):m[0];let col=m.index;if(out.length&&col<=out.length)col=out.length+1;out+=' '.repeat(Math.max(0,col-out.length))+t}
+  return out;
+}
+/* em que tom as formas da cifra estão escritas: pelo 1º acorde, comparando com as formas esperadas e com o tom */
+function writtenKey(raw,intro,tom,capo,fallback){
+  const t=keyInfo(tom);if(!t)return fallback||'';const sh=mod(t.pc-(+capo||0));const g=firstShape(raw,intro);
+  if(g&&g.pc===sh)return keyStr(sh,t.minor);if(g&&g.pc===t.pc)return keyStr(t.pc,t.minor);return fallback||keyStr(sh,t.minor);
+}
+/* grava tom + capo: calcula as formas e transpõe a cifra escrita em `wk` para elas */
+function retune(x,tom,capo,wk){
+  capo=+capo||0;const t=keyInfo(tom);if(!t){x.k=tom||'';x.capo=capo;return x}
+  const sh=mod(t.pc-capo),w=keyInfo(wk)||{pc:sh},d=mod(sh-w.pc),semi=d>6?d-12:d,flat=useFlats(sh,t.minor);
+  if(semi){x.raw=(x.raw||[]).map(l=>trLine(l,semi,flat));x.intro=String(x.intro||'').replace(/\S+/g,t=>CHORD_RE.test(t)?trChord(t,semi,flat):t)}
+  x.k=keyStr(sh,t.minor);x.capo=capo;return x;
+}
+function formaHint(tom,capo){capo=+capo||0;const f=formaDe(tom,capo);if(!f)return'Escolha o tom em que a música soa.';return capo?'Capo na '+capo+'ª casa: formas de <b>'+esc(f)+'</b>, soando em '+esc(tom.trim())+'.':'Sem capo: acordes no tom real.'}
 const soundsIn=(k,capo)=>{const i=keyInfo(k);return i?noteName(i.pc+(+capo||0),useFlats(i.pc+(+capo||0),i.minor))+(i.minor?'m':''):''};
 
 /* ====================== cifra: texto -> estrutura ====================== */
@@ -420,12 +447,13 @@ function screenOpts(w,h){
 function keyChoices(song){const k=keyInfo(song.k);if(!k)return[];const out=[];for(let s=-5;s<=6;s++)out.push({semi:s,name:keyName(song,s)});return out}
 function pickKey(song,st,done){
   const ch=keyChoices(song);if(!ch.length){toast('Tom original não reconhecido');return}
-  openModal('<h3>Escolher tom</h3><p class="hint">Original: '+esc(keyName(song,0))+(song.capo?' (capo na '+song.capo+'ª casa, formas de '+esc(song.k)+')':'')+'</p>'+ch.map(c=>'<button class="opt'+(c.semi===st.semi?' on':'')+'" data-s="'+c.semi+'"><span>'+esc(c.name)+'</span><small>'+(c.semi===0?'original':(c.semi>0?'+':'')+c.semi+' semitom'+(Math.abs(c.semi)>1?'s':''))+'</small></button>').join(''),
+  openModal('<h3>Escolher tom</h3><p class="hint">Original: '+esc(keyName(song,0))+(song.capo?' (capo na '+song.capo+'ª casa, formas de '+esc(song.k)+')':'')+'</p>'+ch.map(c=>'<button class="opt'+(c.semi===st.semi?' on':'')+'" data-s="'+c.semi+'"><span>'+esc(c.name)+'</span><small>'+(c.semi===0?'original':(c.semi>0?'+':'')+c.semi+' semitom'+(Math.abs(c.semi)>1?'s':''))+(st.capo?', formas de '+esc(keyName(song,c.semi-st.capo))+' (capo '+st.capo+')':'')+'</small></button>').join(''),
     m=>$$('.opt',m).forEach(b=>b.onclick=()=>{st.semi=+b.dataset.s;closeModal();done()}));
 }
 function pickCapo(song,st,done){
   const sug=suggestCapo(song,st.semi);
   let h='<h3>Capotraste</h3>';
+  h+='<p class="hint">A música continua soando em <b>'+esc(keyName(song,st.semi))+'</b>: cada casa de capo abaixa as formas em meio tom.</p>';
   if(sug)h+='<p class="hint">Sugestão para o tom '+esc(keyName(song,st.semi))+': <b style="color:var(--ouro)">capo '+sug.capo+'</b>, formas de '+esc(keyName(song,st.semi-sug.capo))+'.</p>';
   if(song.capo)h+='<p class="hint">A cifra original usa <b>capo na '+song.capo+'ª casa</b> (formas de '+esc(song.k)+').</p>';
   for(let c=0;c<=9;c++)h+='<button class="opt'+(c===st.capo?' on':'')+'" data-c="'+c+'"><span>'+(c?'Capo '+c:'Sem capo')+'</span><small>formas de '+esc(keyName(song,st.semi-c))+(sug&&sug.capo===c?', sugerido':'')+'</small></button>';
@@ -665,8 +693,9 @@ function openEditor(song){
   const sel=new Set(s.tags||[]);
   openModal('<h3>'+(isNew?'Nova música':asSug?'Sugerir correção':'Editar música')+'</h3>'+(isNew&&!isAdmin()?'<p class="msg">A música entra <b>em avaliação</b>: só você e os administradores a veem até ela ser validada.</p>':asSug?'<p class="msg">Esta música já foi validada. Sua alteração vai como <b>sugestão</b> para um administrador aprovar.</p>':'')+'<p class="hint">Acordes na linha de cima e letra na de baixo, alinhados pela coluna. Também aceita colar ChordPro, como <code>[G]Canto ao Se[D]nhor</code>.</p>'+
     '<div class="grid2"><div class="field"><label for="ft">Título</label><input id="ft" value="'+esc(s.t)+'"></div><div class="field"><label for="fa">Artista ou comunidade</label><input id="fa" value="'+esc(s.a)+'"></div><div class="field"><label for="fc">Composição (quem escreveu)</label><input id="fc" value="'+esc(s.comp||'')+'" placeholder="ex.: Pe. Zezinho"></div>'+
-    '<div class="field"><label for="fk">Tom da cifra (como os acordes estão escritos)</label><input id="fk" value="'+esc(s.k)+'" placeholder="Ex.: D, Em"></div>'+
-    '<div class="field"><label for="fcp">Capotraste</label><select id="fcp">'+capoOpts(s.capo||0)+'</select><small class="fhint" id="fsnd">'+capoHint(s.k,s.capo||0)+'</small></div>'+
+    '<div class="field"><label for="fk">Tom (como a música soa)</label><input id="fk" value="'+esc(s.k?keyName(s,0):'')+'" placeholder="Ex.: D, Em"></div>'+
+    '<div class="field"><label for="fcp">Capotraste</label><select id="fcp">'+capoOpts(s.capo||0)+'</select></div>'+
+    '<p class="fhint ftone" id="fsnd" role="status"></p>'+
     '<div class="field"><label for="fi">Intro</label><input id="fi" value="'+esc(s.intro)+'"></div>'+
     '<div class="field"><label for="fv">Vídeo ou áudio (link do YouTube)</label><input id="fv" inputmode="url" value="'+esc(s.video?'https://youtu.be/'+s.video:'')+'" placeholder="Deixe vazio que o app procura"></div></div>'+
     '<div class="field"><label>Rótulos (toque para marcar; pode marcar vários)</label><div id="cl"></div></div>'+
@@ -676,16 +705,22 @@ function openEditor(song){
     mountCloud($('#cl',m),sel,true);
     const fill=txt=>{if(/\[[A-G][^\]]*\]|\{\s*title/i.test(txt)){const r=chordproToRaw(txt);$('#fr').value=r.raw.join('\n');if(r.meta.t&&!$('#ft').value)$('#ft').value=r.meta.t;if(r.meta.a&&!$('#fa').value)$('#fa').value=r.meta.a;if(r.meta.k&&!$('#fk').value)$('#fk').value=r.meta.k}else $('#fr').value=txt};
     $('#fr').addEventListener('paste',e=>{const txt=(e.clipboardData||window.clipboardData).getData('text');if(/\[[A-G][^\]]*\]/.test(txt)){e.preventDefault();fill(txt)}});
-    const snd=()=>{$('#fsnd').innerHTML=capoHint($('#fk').value.trim(),$('#fcp').value)};
-    $('#fk').oninput=snd;$('#fcp').onchange=snd;
-    /* capotraste escrito na cifra colada: ajusta o campo e tira a linha */
-    const detect=()=>{if(+$('#fcp').value)return;const x=applyCapo({k:$('#fk').value.trim(),raw:$('#fr').value.split(/\r?\n/),intro:$('#fi').value},0,'');if(x.capo){$('#fcp').value=x.capo;$('#fk').value=x.k;$('#fr').value=x.raw.join('\n');snd();toast('Capotraste na '+x.capo+'ª casa encontrado na cifra: confira o tom')}};
+    /* o tom manda: a cifra está escrita nas formas `wk`; ao salvar, é transposta para as formas de tom − capo */
+    const raw0=$('#fr').value;let wkFix=null;
+    const rawNow=()=>$('#fr').value.split(/\r?\n/);
+    const wkNow=()=>wkFix||(song&&$('#fr').value===raw0?song.k:writtenKey(rawNow(),$('#fi').value,$('#fk').value.trim(),$('#fcp').value,''));
+    const snd=()=>{const tom=$('#fk').value.trim(),cp=+$('#fcp').value,f=formaDe(tom,cp),w=wkNow(),wi=keyInfo(w),fi=keyInfo(f);
+      $('#fsnd').innerHTML=formaHint(tom,cp)+(wi&&fi&&wi.pc!==fi.pc?' Os acordes escritos (formas de '+esc(w)+') serão transpostos para '+esc(f)+' ao salvar.':'')};
+    $('#fk').oninput=snd;$('#fcp').onchange=snd;$('#fr').addEventListener('input',()=>{wkFix=null});snd();
+    /* capotraste escrito na cifra colada: ajusta o campo e tira a linha (as formas ficam como estão; o tom passa a ser o que soa) */
+    const detect=()=>{if(+$('#fcp').value)return;const x=applyCapo({k:$('#fk').value.trim(),raw:rawNow(),intro:$('#fi').value},0,'');if(x.capo){$('#fcp').value=x.capo;$('#fk').value=soundsIn(x.k,x.capo);$('#fr').value=x.raw.join('\n');wkFix=x.k;snd();toast('Capotraste na '+x.capo+'ª casa encontrado na cifra: confira o tom')}};
     $('#fr').addEventListener('blur',detect);
     $('#cx').onclick=closeModal;
     if($('#dl'))$('#dl').onclick=()=>askConfirm(pendingSong(song)?'Recusar “'+song.t+'”? A música é apagada junto com os rótulos novos que vieram com ela e sai dos repertórios.':'Excluir “'+song.t+'” do acervo de todos?',async()=>{try{if(pendingSong(song)){await rejectSong(song);closeModal()}else{const d=Object.assign({},song,{del:true});await be.saveSongs([d]);mergeSongs([Object.assign(d,{upd:new Date().toISOString()})])}location.hash='#/'}catch(e){toast(errMsg(e))}});
     $('#sv').onclick=async()=>{
       detect();const vid=ytId($('#fv').value.trim());if($('#fv').value.trim()&&!vid){toast('Link do YouTube não reconhecido');return}
-      const d={t:$('#ft').value.trim()||'Sem título',a:$('#fa').value.trim(),comp:$('#fc').value.trim(),k:$('#fk').value.trim(),capo:+$('#fcp').value||0,video:vid||(song&&!$('#fv').value.trim()?'':(song&&song.video)||''),intro:$('#fi').value.trim(),raw:$('#fr').value.replace(/\t/g,'        ').split(/\r?\n/).map(l=>l.trimEnd()),tags:sortTags([...sel]),review:[]};
+      const rt=retune({raw:$('#fr').value.replace(/\t/g,'        ').split(/\r?\n/).map(l=>l.trimEnd()),intro:$('#fi').value.trim()},$('#fk').value.trim(),$('#fcp').value,wkNow());
+      const d={t:$('#ft').value.trim()||'Sem título',a:$('#fa').value.trim(),comp:$('#fc').value.trim(),k:rt.k,capo:rt.capo,video:vid||(song&&!$('#fv').value.trim()?'':(song&&song.video)||''),intro:rt.intro,raw:rt.raw,tags:sortTags([...sel]),review:[]};
       const out=isNew?Object.assign({id:CSImport.slugify(d.t,new Set(cacheSongs.map(x=>x.id))),c:null,src:'Cadastro manual',isNew:true},d):Object.assign({},song,d);
       $('#sv').disabled=true;$('#sv').textContent='Salvando…';
       try{const r=await saveSongEdits([out]);closeModal();
@@ -1054,7 +1089,6 @@ function linkSong(d){
 }
 /* seletor de capotraste e o tom que soa */
 const capoOpts=c=>Array.from({length:10},(_,i)=>'<option value="'+i+'"'+(i===(+c||0)?' selected':'')+'>'+(i?i+'ª casa':'sem capo')+'</option>').join('');
-const capoHint=(k,c)=>{if(!(+c))return k?'soa em '+esc(k):'';const s=soundsIn(k,c);return s?'<b>soa em '+esc(s)+'</b> (formas de '+esc(k)+')':'informe o tom'};
 function viewUpload(){
   let items=[],audios=[];const global=new Set();
   view.innerHTML='<div class="page-pad"><h2 class="view">Enviar músicas</h2>'+
@@ -1095,7 +1129,7 @@ function viewUpload(){
       const match=CSImport.findMatch(it,SONGS);
       const lyric=it.raw.some(l=>l.trim()&&!CSImport.isChordLine(l));
       const cx=it.capo!=null?{k:it.k,capo:it.capo,raw:it.raw,note:it.note,intro:it.intro}:applyCapo({k:it.k,raw:it.raw,note:it.note,intro:it.intro},0,'');
-      items.push({file,fname,t:base,a:it.a,comp:it.comp||'',k:cx.k,capo:cx.capo||0,video:it.video||'',srcUrl:it.src||'',intro:it.intro,note:[cx.note,paren&&!CSImport.tagsFromText(paren).length?paren:''].filter(Boolean).join('; '),raw:cx.raw,prop:it.prop,tags,match,include:lyric,asNew:false,newId:CSImport.slugify(base,taken)});
+      items.push({file,fname,t:base,a:it.a,comp:it.comp||'',k:cx.k,wk:cx.k,tom:cx.k?soundsIn(cx.k,cx.capo||0):'',capo:cx.capo||0,video:it.video||'',srcUrl:it.src||'',intro:it.intro,note:[cx.note,paren&&!CSImport.tagsFromText(paren).length?paren:''].filter(Boolean).join('; '),raw:cx.raw,prop:it.prop,tags,match,include:lyric,asNew:false,newId:CSImport.slugify(base,taken)});
     }
     $('#glob').hidden=false;draw();
   }
@@ -1103,13 +1137,13 @@ function viewUpload(){
     const out=$('#out');
     out.innerHTML=items.map((x,i)=>'<div class="up'+(x.include?'':' off')+'" data-i="'+i+'"><div class="hd"><input type="checkbox" class="inc"'+(x.include?' checked':'')+' aria-label="Incluir"><input type="text" class="ti" value="'+esc(x.t)+'" aria-label="Título">'+
       (x.match&&!x.asNew?'<span class="st ref">Já existe: '+esc(x.match.t)+(x.match.a?', '+esc(x.match.a):'')+'</span>':'<span class="st nova">Nova</span>')+'</div>'+
-      '<div class="hd" style="margin-top:8px"><input type="text" class="ar" value="'+esc(x.a)+'" placeholder="Artista" aria-label="Artista" style="flex:1;min-width:140px"><label class="mini">Tom da cifra<input type="text" class="tm" value="'+esc(x.k)+'" placeholder="Tom" aria-label="Tom das formas escritas" style="width:70px"></label><label class="mini">Capo<select class="cp" aria-label="Capotraste">'+capoOpts(x.capo)+'</select></label><span class="snd hint" style="margin:0">'+capoHint(x.k,x.capo)+'</span><span class="hint" style="margin:0">'+esc(x.fname)+'</span></div>'+
+      '<div class="hd" style="margin-top:8px"><input type="text" class="ar" value="'+esc(x.a)+'" placeholder="Artista" aria-label="Artista" style="flex:1;min-width:140px"><label class="mini">Tom<input type="text" class="tm" value="'+esc(x.tom)+'" placeholder="Tom" aria-label="Tom em que a música soa" style="width:70px"></label><label class="mini">Capo<select class="cp" aria-label="Capotraste">'+capoOpts(x.capo)+'</select></label><span class="snd hint" style="margin:0">'+formaHint(x.tom,x.capo)+'</span><span class="hint" style="margin:0">'+esc(x.fname)+'</span></div>'+
       (x.match?'<label class="hint" style="display:block;margin:8px 0 0"><input type="checkbox" class="asn"'+(x.asNew?' checked':'')+'> É outra música (ou outra versão): salvar como nova</label>':'')+
       '<div class="cl" style="margin-top:6px"></div><details><summary class="hint" style="cursor:pointer;margin:0">Ver cifra lida ('+x.raw.length+' linhas)'+(x.prop>2?', alinhamento recalculado':'')+'</summary><pre>'+esc(x.raw.slice(0,60).join('\n'))+'</pre></details></div>').join('')+
-      audios.map((x,i)=>'<div class="up" data-a="'+i+'"><div class="hd"><b>♪ '+esc(x.file.name)+'</b><span class="hint" style="margin:0">áudio de referência</span></div><div class="hd" style="margin-top:8px"><input type="text" class="as" placeholder="Buscar a música deste áudio" aria-label="Buscar música"><select class="ass" aria-label="Música">'+audioOptions(x.sid,'')+'</select></div></div>').join('');
+      audios.map((x,i)=>'<div class="up" data-a="'+i+'"><div class="hd"><b>♪ '+esc(x.file.name)+'</b><span class="hint" style="margin:0">áudio de referência</span></div><div class="hd" style="margin-top:8px"><input type="search" class="as" placeholder="Buscar a música deste áudio" aria-label="Buscar música"><select class="ass" aria-label="Música">'+audioOptions(x.sid,'')+'</select></div></div>').join('');
     $$('.up[data-i]',out).forEach(el=>{const x=items[+el.dataset.i];
       $('.inc',el).onchange=e=>{x.include=e.target.checked;el.classList.toggle('off',!x.include);act()};
-      $('.ti',el).oninput=e=>x.t=e.target.value;$('.ar',el).oninput=e=>x.a=e.target.value;$('.tm',el).oninput=e=>{x.k=e.target.value;$('.snd',el).innerHTML=capoHint(x.k,x.capo)};$('.cp',el).onchange=e=>{x.capo=+e.target.value;$('.snd',el).innerHTML=capoHint(x.k,x.capo)};
+      $('.ti',el).oninput=e=>x.t=e.target.value;$('.ar',el).oninput=e=>x.a=e.target.value;$('.tm',el).oninput=e=>{x.tom=e.target.value.trim();$('.snd',el).innerHTML=formaHint(x.tom,x.capo)};$('.cp',el).onchange=e=>{x.capo=+e.target.value;$('.snd',el).innerHTML=formaHint(x.tom,x.capo)};
       const asn=$('.asn',el);if(asn)asn.onchange=e=>{x.asNew=e.target.checked;draw()};
       mountCloud($('.cl',el),x.tags,false);
     });
@@ -1130,8 +1164,8 @@ function viewUpload(){
     const news=[],refs=new Map();
     for(const x of inc){const tags=sortTags([...new Set([...x.tags,...g])]);
       if(x.match&&!x.asNew){const m=refs.get(x.match.id)||Object.assign({},x.match,{tags:[...(x.match.tags||[])]});for(const t of tags)if(!m.tags.includes(t))m.tags.push(t);m.tags=sortTags(m.tags);refs.set(m.id,m)}
-      else{const review=[];if(x.prop>2)review.push('fonte proporcional no original: alinhamento recalculado');if(!x.k)review.push('tom não informado');
-        news.push({id:x.newId,t:x.t.trim()||'Sem título',a:x.a.trim(),comp:x.comp||'',k:x.k.trim(),capo:x.capo||0,video:x.video||'',intro:x.intro,note:x.note,raw:x.raw,tags:tags.length?tags:['Outros momentos'],c:null,review,src:x.srcUrl||x.fname,isNew:true})}}
+      else{const review=[];if(x.prop>2)review.push('fonte proporcional no original: alinhamento recalculado');if(!x.tom)review.push('tom não informado');const rt=retune({raw:x.raw,intro:x.intro},x.tom,x.capo,x.wk||writtenKey(x.raw,x.intro,x.tom,x.capo));
+        news.push({id:x.newId,t:x.t.trim()||'Sem título',a:x.a.trim(),comp:x.comp||'',k:rt.k,capo:rt.capo,video:x.video||'',intro:rt.intro,note:x.note,raw:rt.raw,tags:tags.length?tags:['Outros momentos'],c:null,review,src:x.srcUrl||x.fname,isNew:true})}}
     const files=[...new Set(inc.map(x=>x.file).filter(Boolean))];
     const steps=files.length+(news.length?1:0)+(refs.size?1:0)+audios.filter(x=>x.sid).length;let done=0;const tick=()=>{done++;bar.style.width=Math.round(done/Math.max(1,steps)*100)+'%'};
     try{
@@ -1898,6 +1932,18 @@ async function copyText(t){
   try{await navigator.clipboard.writeText(t);return}catch(e){}
   const a=document.createElement('textarea');a.value=t;a.style.cssText='position:fixed;left:-9999px';document.body.appendChild(a);a.select();try{document.execCommand('copy')}catch(e){}a.remove();
 }
+
+/* ====================== x para limpar qualquer campo de busca ====================== */
+function wireClear(inp){
+  if(inp.dataset.cx)return;inp.dataset.cx='1';
+  const w=document.createElement('span');w.className='sxw';inp.parentNode.insertBefore(w,inp);w.appendChild(inp);
+  const b=document.createElement('button');b.type='button';b.className='sx';b.setAttribute('aria-label','Limpar busca');b.title='Limpar';b.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7l10 10M17 7 7 17"/></svg>';w.appendChild(b);
+  const sync=()=>{b.hidden=!inp.value};
+  b.onclick=()=>{inp.value='';inp.dispatchEvent(new Event('input',{bubbles:true}));sync();inp.focus()};
+  inp.addEventListener('input',sync);inp.addEventListener('keydown',e=>{if(e.key==='Escape'&&inp.value){e.stopPropagation();b.click()}});sync();
+}
+const wireAllClear=()=>document.querySelectorAll('input[type=search]:not([data-cx])').forEach(wireClear);
+new MutationObserver(wireAllClear).observe(document.documentElement,{childList:true,subtree:true});
 
 /* ====================== perfis, avaliação de músicas e repertórios compartilhados ====================== */
 let PERFIS_CACHE=store.get('perfisNomes',{});

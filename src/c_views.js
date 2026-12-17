@@ -202,8 +202,9 @@ function openEditor(song){
   const sel=new Set(s.tags||[]);
   openModal('<h3>'+(isNew?'Nova música':asSug?'Sugerir correção':'Editar música')+'</h3>'+(isNew&&!isAdmin()?'<p class="msg">A música entra <b>em avaliação</b>: só você e os administradores a veem até ela ser validada.</p>':asSug?'<p class="msg">Esta música já foi validada. Sua alteração vai como <b>sugestão</b> para um administrador aprovar.</p>':'')+'<p class="hint">Acordes na linha de cima e letra na de baixo, alinhados pela coluna. Também aceita colar ChordPro, como <code>[G]Canto ao Se[D]nhor</code>.</p>'+
     '<div class="grid2"><div class="field"><label for="ft">Título</label><input id="ft" value="'+esc(s.t)+'"></div><div class="field"><label for="fa">Artista ou comunidade</label><input id="fa" value="'+esc(s.a)+'"></div><div class="field"><label for="fc">Composição (quem escreveu)</label><input id="fc" value="'+esc(s.comp||'')+'" placeholder="ex.: Pe. Zezinho"></div>'+
-    '<div class="field"><label for="fk">Tom da cifra (como os acordes estão escritos)</label><input id="fk" value="'+esc(s.k)+'" placeholder="Ex.: D, Em"></div>'+
-    '<div class="field"><label for="fcp">Capotraste</label><select id="fcp">'+capoOpts(s.capo||0)+'</select><small class="fhint" id="fsnd">'+capoHint(s.k,s.capo||0)+'</small></div>'+
+    '<div class="field"><label for="fk">Tom (como a música soa)</label><input id="fk" value="'+esc(s.k?keyName(s,0):'')+'" placeholder="Ex.: D, Em"></div>'+
+    '<div class="field"><label for="fcp">Capotraste</label><select id="fcp">'+capoOpts(s.capo||0)+'</select></div>'+
+    '<p class="fhint ftone" id="fsnd" role="status"></p>'+
     '<div class="field"><label for="fi">Intro</label><input id="fi" value="'+esc(s.intro)+'"></div>'+
     '<div class="field"><label for="fv">Vídeo ou áudio (link do YouTube)</label><input id="fv" inputmode="url" value="'+esc(s.video?'https://youtu.be/'+s.video:'')+'" placeholder="Deixe vazio que o app procura"></div></div>'+
     '<div class="field"><label>Rótulos (toque para marcar; pode marcar vários)</label><div id="cl"></div></div>'+
@@ -213,16 +214,22 @@ function openEditor(song){
     mountCloud($('#cl',m),sel,true);
     const fill=txt=>{if(/\[[A-G][^\]]*\]|\{\s*title/i.test(txt)){const r=chordproToRaw(txt);$('#fr').value=r.raw.join('\n');if(r.meta.t&&!$('#ft').value)$('#ft').value=r.meta.t;if(r.meta.a&&!$('#fa').value)$('#fa').value=r.meta.a;if(r.meta.k&&!$('#fk').value)$('#fk').value=r.meta.k}else $('#fr').value=txt};
     $('#fr').addEventListener('paste',e=>{const txt=(e.clipboardData||window.clipboardData).getData('text');if(/\[[A-G][^\]]*\]/.test(txt)){e.preventDefault();fill(txt)}});
-    const snd=()=>{$('#fsnd').innerHTML=capoHint($('#fk').value.trim(),$('#fcp').value)};
-    $('#fk').oninput=snd;$('#fcp').onchange=snd;
-    /* capotraste escrito na cifra colada: ajusta o campo e tira a linha */
-    const detect=()=>{if(+$('#fcp').value)return;const x=applyCapo({k:$('#fk').value.trim(),raw:$('#fr').value.split(/\r?\n/),intro:$('#fi').value},0,'');if(x.capo){$('#fcp').value=x.capo;$('#fk').value=x.k;$('#fr').value=x.raw.join('\n');snd();toast('Capotraste na '+x.capo+'ª casa encontrado na cifra: confira o tom')}};
+    /* o tom manda: a cifra está escrita nas formas `wk`; ao salvar, é transposta para as formas de tom − capo */
+    const raw0=$('#fr').value;let wkFix=null;
+    const rawNow=()=>$('#fr').value.split(/\r?\n/);
+    const wkNow=()=>wkFix||(song&&$('#fr').value===raw0?song.k:writtenKey(rawNow(),$('#fi').value,$('#fk').value.trim(),$('#fcp').value,''));
+    const snd=()=>{const tom=$('#fk').value.trim(),cp=+$('#fcp').value,f=formaDe(tom,cp),w=wkNow(),wi=keyInfo(w),fi=keyInfo(f);
+      $('#fsnd').innerHTML=formaHint(tom,cp)+(wi&&fi&&wi.pc!==fi.pc?' Os acordes escritos (formas de '+esc(w)+') serão transpostos para '+esc(f)+' ao salvar.':'')};
+    $('#fk').oninput=snd;$('#fcp').onchange=snd;$('#fr').addEventListener('input',()=>{wkFix=null});snd();
+    /* capotraste escrito na cifra colada: ajusta o campo e tira a linha (as formas ficam como estão; o tom passa a ser o que soa) */
+    const detect=()=>{if(+$('#fcp').value)return;const x=applyCapo({k:$('#fk').value.trim(),raw:rawNow(),intro:$('#fi').value},0,'');if(x.capo){$('#fcp').value=x.capo;$('#fk').value=soundsIn(x.k,x.capo);$('#fr').value=x.raw.join('\n');wkFix=x.k;snd();toast('Capotraste na '+x.capo+'ª casa encontrado na cifra: confira o tom')}};
     $('#fr').addEventListener('blur',detect);
     $('#cx').onclick=closeModal;
     if($('#dl'))$('#dl').onclick=()=>askConfirm(pendingSong(song)?'Recusar “'+song.t+'”? A música é apagada junto com os rótulos novos que vieram com ela e sai dos repertórios.':'Excluir “'+song.t+'” do acervo de todos?',async()=>{try{if(pendingSong(song)){await rejectSong(song);closeModal()}else{const d=Object.assign({},song,{del:true});await be.saveSongs([d]);mergeSongs([Object.assign(d,{upd:new Date().toISOString()})])}location.hash='#/'}catch(e){toast(errMsg(e))}});
     $('#sv').onclick=async()=>{
       detect();const vid=ytId($('#fv').value.trim());if($('#fv').value.trim()&&!vid){toast('Link do YouTube não reconhecido');return}
-      const d={t:$('#ft').value.trim()||'Sem título',a:$('#fa').value.trim(),comp:$('#fc').value.trim(),k:$('#fk').value.trim(),capo:+$('#fcp').value||0,video:vid||(song&&!$('#fv').value.trim()?'':(song&&song.video)||''),intro:$('#fi').value.trim(),raw:$('#fr').value.replace(/\t/g,'        ').split(/\r?\n/).map(l=>l.trimEnd()),tags:sortTags([...sel]),review:[]};
+      const rt=retune({raw:$('#fr').value.replace(/\t/g,'        ').split(/\r?\n/).map(l=>l.trimEnd()),intro:$('#fi').value.trim()},$('#fk').value.trim(),$('#fcp').value,wkNow());
+      const d={t:$('#ft').value.trim()||'Sem título',a:$('#fa').value.trim(),comp:$('#fc').value.trim(),k:rt.k,capo:rt.capo,video:vid||(song&&!$('#fv').value.trim()?'':(song&&song.video)||''),intro:rt.intro,raw:rt.raw,tags:sortTags([...sel]),review:[]};
       const out=isNew?Object.assign({id:CSImport.slugify(d.t,new Set(cacheSongs.map(x=>x.id))),c:null,src:'Cadastro manual',isNew:true},d):Object.assign({},song,d);
       $('#sv').disabled=true;$('#sv').textContent='Salvando…';
       try{const r=await saveSongEdits([out]);closeModal();

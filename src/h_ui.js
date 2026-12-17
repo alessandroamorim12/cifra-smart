@@ -237,3 +237,15 @@ async function copyText(t){
   try{await navigator.clipboard.writeText(t);return}catch(e){}
   const a=document.createElement('textarea');a.value=t;a.style.cssText='position:fixed;left:-9999px';document.body.appendChild(a);a.select();try{document.execCommand('copy')}catch(e){}a.remove();
 }
+
+/* ====================== x para limpar qualquer campo de busca ====================== */
+function wireClear(inp){
+  if(inp.dataset.cx)return;inp.dataset.cx='1';
+  const w=document.createElement('span');w.className='sxw';inp.parentNode.insertBefore(w,inp);w.appendChild(inp);
+  const b=document.createElement('button');b.type='button';b.className='sx';b.setAttribute('aria-label','Limpar busca');b.title='Limpar';b.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7l10 10M17 7 7 17"/></svg>';w.appendChild(b);
+  const sync=()=>{b.hidden=!inp.value};
+  b.onclick=()=>{inp.value='';inp.dispatchEvent(new Event('input',{bubbles:true}));sync();inp.focus()};
+  inp.addEventListener('input',sync);inp.addEventListener('keydown',e=>{if(e.key==='Escape'&&inp.value){e.stopPropagation();b.click()}});sync();
+}
+const wireAllClear=()=>document.querySelectorAll('input[type=search]:not([data-cx])').forEach(wireClear);
+new MutationObserver(wireAllClear).observe(document.documentElement,{childList:true,subtree:true});

@@ -19,7 +19,6 @@ function linkSong(d){
 }
 /* seletor de capotraste e o tom que soa */
 const capoOpts=c=>Array.from({length:10},(_,i)=>'<option value="'+i+'"'+(i===(+c||0)?' selected':'')+'>'+(i?i+'ª casa':'sem capo')+'</option>').join('');
-const capoHint=(k,c)=>{if(!(+c))return k?'soa em '+esc(k):'';const s=soundsIn(k,c);return s?'<b>soa em '+esc(s)+'</b> (formas de '+esc(k)+')':'informe o tom'};
 function viewUpload(){
   let items=[],audios=[];const global=new Set();
   view.innerHTML='<div class="page-pad"><h2 class="view">Enviar músicas</h2>'+
@@ -60,7 +59,7 @@ function viewUpload(){
       const match=CSImport.findMatch(it,SONGS);
       const lyric=it.raw.some(l=>l.trim()&&!CSImport.isChordLine(l));
       const cx=it.capo!=null?{k:it.k,capo:it.capo,raw:it.raw,note:it.note,intro:it.intro}:applyCapo({k:it.k,raw:it.raw,note:it.note,intro:it.intro},0,'');
-      items.push({file,fname,t:base,a:it.a,comp:it.comp||'',k:cx.k,capo:cx.capo||0,video:it.video||'',srcUrl:it.src||'',intro:it.intro,note:[cx.note,paren&&!CSImport.tagsFromText(paren).length?paren:''].filter(Boolean).join('; '),raw:cx.raw,prop:it.prop,tags,match,include:lyric,asNew:false,newId:CSImport.slugify(base,taken)});
+      items.push({file,fname,t:base,a:it.a,comp:it.comp||'',k:cx.k,wk:cx.k,tom:cx.k?soundsIn(cx.k,cx.capo||0):'',capo:cx.capo||0,video:it.video||'',srcUrl:it.src||'',intro:it.intro,note:[cx.note,paren&&!CSImport.tagsFromText(paren).length?paren:''].filter(Boolean).join('; '),raw:cx.raw,prop:it.prop,tags,match,include:lyric,asNew:false,newId:CSImport.slugify(base,taken)});
     }
     $('#glob').hidden=false;draw();
   }
@@ -68,13 +67,13 @@ function viewUpload(){
     const out=$('#out');
     out.innerHTML=items.map((x,i)=>'<div class="up'+(x.include?'':' off')+'" data-i="'+i+'"><div class="hd"><input type="checkbox" class="inc"'+(x.include?' checked':'')+' aria-label="Incluir"><input type="text" class="ti" value="'+esc(x.t)+'" aria-label="Título">'+
       (x.match&&!x.asNew?'<span class="st ref">Já existe: '+esc(x.match.t)+(x.match.a?', '+esc(x.match.a):'')+'</span>':'<span class="st nova">Nova</span>')+'</div>'+
-      '<div class="hd" style="margin-top:8px"><input type="text" class="ar" value="'+esc(x.a)+'" placeholder="Artista" aria-label="Artista" style="flex:1;min-width:140px"><label class="mini">Tom da cifra<input type="text" class="tm" value="'+esc(x.k)+'" placeholder="Tom" aria-label="Tom das formas escritas" style="width:70px"></label><label class="mini">Capo<select class="cp" aria-label="Capotraste">'+capoOpts(x.capo)+'</select></label><span class="snd hint" style="margin:0">'+capoHint(x.k,x.capo)+'</span><span class="hint" style="margin:0">'+esc(x.fname)+'</span></div>'+
+      '<div class="hd" style="margin-top:8px"><input type="text" class="ar" value="'+esc(x.a)+'" placeholder="Artista" aria-label="Artista" style="flex:1;min-width:140px"><label class="mini">Tom<input type="text" class="tm" value="'+esc(x.tom)+'" placeholder="Tom" aria-label="Tom em que a música soa" style="width:70px"></label><label class="mini">Capo<select class="cp" aria-label="Capotraste">'+capoOpts(x.capo)+'</select></label><span class="snd hint" style="margin:0">'+formaHint(x.tom,x.capo)+'</span><span class="hint" style="margin:0">'+esc(x.fname)+'</span></div>'+
       (x.match?'<label class="hint" style="display:block;margin:8px 0 0"><input type="checkbox" class="asn"'+(x.asNew?' checked':'')+'> É outra música (ou outra versão): salvar como nova</label>':'')+
       '<div class="cl" style="margin-top:6px"></div><details><summary class="hint" style="cursor:pointer;margin:0">Ver cifra lida ('+x.raw.length+' linhas)'+(x.prop>2?', alinhamento recalculado':'')+'</summary><pre>'+esc(x.raw.slice(0,60).join('\n'))+'</pre></details></div>').join('')+
-      audios.map((x,i)=>'<div class="up" data-a="'+i+'"><div class="hd"><b>♪ '+esc(x.file.name)+'</b><span class="hint" style="margin:0">áudio de referência</span></div><div class="hd" style="margin-top:8px"><input type="text" class="as" placeholder="Buscar a música deste áudio" aria-label="Buscar música"><select class="ass" aria-label="Música">'+audioOptions(x.sid,'')+'</select></div></div>').join('');
+      audios.map((x,i)=>'<div class="up" data-a="'+i+'"><div class="hd"><b>♪ '+esc(x.file.name)+'</b><span class="hint" style="margin:0">áudio de referência</span></div><div class="hd" style="margin-top:8px"><input type="search" class="as" placeholder="Buscar a música deste áudio" aria-label="Buscar música"><select class="ass" aria-label="Música">'+audioOptions(x.sid,'')+'</select></div></div>').join('');
     $$('.up[data-i]',out).forEach(el=>{const x=items[+el.dataset.i];
       $('.inc',el).onchange=e=>{x.include=e.target.checked;el.classList.toggle('off',!x.include);act()};
-      $('.ti',el).oninput=e=>x.t=e.target.value;$('.ar',el).oninput=e=>x.a=e.target.value;$('.tm',el).oninput=e=>{x.k=e.target.value;$('.snd',el).innerHTML=capoHint(x.k,x.capo)};$('.cp',el).onchange=e=>{x.capo=+e.target.value;$('.snd',el).innerHTML=capoHint(x.k,x.capo)};
+      $('.ti',el).oninput=e=>x.t=e.target.value;$('.ar',el).oninput=e=>x.a=e.target.value;$('.tm',el).oninput=e=>{x.tom=e.target.value.trim();$('.snd',el).innerHTML=formaHint(x.tom,x.capo)};$('.cp',el).onchange=e=>{x.capo=+e.target.value;$('.snd',el).innerHTML=formaHint(x.tom,x.capo)};
       const asn=$('.asn',el);if(asn)asn.onchange=e=>{x.asNew=e.target.checked;draw()};
       mountCloud($('.cl',el),x.tags,false);
     });
@@ -95,8 +94,8 @@ function viewUpload(){
     const news=[],refs=new Map();
     for(const x of inc){const tags=sortTags([...new Set([...x.tags,...g])]);
       if(x.match&&!x.asNew){const m=refs.get(x.match.id)||Object.assign({},x.match,{tags:[...(x.match.tags||[])]});for(const t of tags)if(!m.tags.includes(t))m.tags.push(t);m.tags=sortTags(m.tags);refs.set(m.id,m)}
-      else{const review=[];if(x.prop>2)review.push('fonte proporcional no original: alinhamento recalculado');if(!x.k)review.push('tom não informado');
-        news.push({id:x.newId,t:x.t.trim()||'Sem título',a:x.a.trim(),comp:x.comp||'',k:x.k.trim(),capo:x.capo||0,video:x.video||'',intro:x.intro,note:x.note,raw:x.raw,tags:tags.length?tags:['Outros momentos'],c:null,review,src:x.srcUrl||x.fname,isNew:true})}}
+      else{const review=[];if(x.prop>2)review.push('fonte proporcional no original: alinhamento recalculado');if(!x.tom)review.push('tom não informado');const rt=retune({raw:x.raw,intro:x.intro},x.tom,x.capo,x.wk||writtenKey(x.raw,x.intro,x.tom,x.capo));
+        news.push({id:x.newId,t:x.t.trim()||'Sem título',a:x.a.trim(),comp:x.comp||'',k:rt.k,capo:rt.capo,video:x.video||'',intro:rt.intro,note:x.note,raw:rt.raw,tags:tags.length?tags:['Outros momentos'],c:null,review,src:x.srcUrl||x.fname,isNew:true})}}
     const files=[...new Set(inc.map(x=>x.file).filter(Boolean))];
     const steps=files.length+(news.length?1:0)+(refs.size?1:0)+audios.filter(x=>x.sid).length;let done=0;const tick=()=>{done++;bar.style.width=Math.round(done/Math.max(1,steps)*100)+'%'};
     try{

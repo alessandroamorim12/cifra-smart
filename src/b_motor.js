@@ -67,6 +67,33 @@ function applyCapo(x,declaredCapo,forma){
   x.k=g&&mod(d.pc-capo)===g.pc?nm(g.pc,g.minor):nm(d.pc-capo,d.minor);
   return x;
 }
+/* ---- capotraste com o TOM como referência obrigatória ----
+   O tom é como a música soa. Com capo na casa N, as formas (acordes escritos) ficam N semitons abaixo:
+   capo 5 + tom C = formas de G (G na 5ª casa soa C). Trocar o tom move as formas; trocar o capo também move as formas,
+   e a música continua soando no tom escolhido. */
+const keyStr=(pc,minor)=>noteName(pc,useFlats(pc,minor))+(minor?'m':'');
+function formaDe(tom,capo){const t=keyInfo(tom);return t?keyStr(t.pc-(+capo||0),t.minor):''}
+/* transpõe uma linha de acordes mantendo cada acorde na coluna em que estava (e a letra alinhada embaixo) */
+function trLine(line,semi,flat){
+  if(!semi||!line)return line;
+  if(!isChordLine(line))return line; /* letra ("Em Ti", "E o Espírito") nunca é transposta */
+  let out='';const re=/\S+/g;let m;
+  while((m=re.exec(line))){const t=CHORD_RE.test(m[0])?trChord(m[0],semi,flat):m[0];let col=m.index;if(out.length&&col<=out.length)col=out.length+1;out+=' '.repeat(Math.max(0,col-out.length))+t}
+  return out;
+}
+/* em que tom as formas da cifra estão escritas: pelo 1º acorde, comparando com as formas esperadas e com o tom */
+function writtenKey(raw,intro,tom,capo,fallback){
+  const t=keyInfo(tom);if(!t)return fallback||'';const sh=mod(t.pc-(+capo||0));const g=firstShape(raw,intro);
+  if(g&&g.pc===sh)return keyStr(sh,t.minor);if(g&&g.pc===t.pc)return keyStr(t.pc,t.minor);return fallback||keyStr(sh,t.minor);
+}
+/* grava tom + capo: calcula as formas e transpõe a cifra escrita em `wk` para elas */
+function retune(x,tom,capo,wk){
+  capo=+capo||0;const t=keyInfo(tom);if(!t){x.k=tom||'';x.capo=capo;return x}
+  const sh=mod(t.pc-capo),w=keyInfo(wk)||{pc:sh},d=mod(sh-w.pc),semi=d>6?d-12:d,flat=useFlats(sh,t.minor);
+  if(semi){x.raw=(x.raw||[]).map(l=>trLine(l,semi,flat));x.intro=String(x.intro||'').replace(/\S+/g,t=>CHORD_RE.test(t)?trChord(t,semi,flat):t)}
+  x.k=keyStr(sh,t.minor);x.capo=capo;return x;
+}
+function formaHint(tom,capo){capo=+capo||0;const f=formaDe(tom,capo);if(!f)return'Escolha o tom em que a música soa.';return capo?'Capo na '+capo+'ª casa: formas de <b>'+esc(f)+'</b>, soando em '+esc(tom.trim())+'.':'Sem capo: acordes no tom real.'}
 const soundsIn=(k,capo)=>{const i=keyInfo(k);return i?noteName(i.pc+(+capo||0),useFlats(i.pc+(+capo||0),i.minor))+(i.minor?'m':''):''};
 
 /* ====================== cifra: texto -> estrutura ====================== */
@@ -233,12 +260,13 @@ function screenOpts(w,h){
 function keyChoices(song){const k=keyInfo(song.k);if(!k)return[];const out=[];for(let s=-5;s<=6;s++)out.push({semi:s,name:keyName(song,s)});return out}
 function pickKey(song,st,done){
   const ch=keyChoices(song);if(!ch.length){toast('Tom original não reconhecido');return}
-  openModal('<h3>Escolher tom</h3><p class="hint">Original: '+esc(keyName(song,0))+(song.capo?' (capo na '+song.capo+'ª casa, formas de '+esc(song.k)+')':'')+'</p>'+ch.map(c=>'<button class="opt'+(c.semi===st.semi?' on':'')+'" data-s="'+c.semi+'"><span>'+esc(c.name)+'</span><small>'+(c.semi===0?'original':(c.semi>0?'+':'')+c.semi+' semitom'+(Math.abs(c.semi)>1?'s':''))+'</small></button>').join(''),
+  openModal('<h3>Escolher tom</h3><p class="hint">Original: '+esc(keyName(song,0))+(song.capo?' (capo na '+song.capo+'ª casa, formas de '+esc(song.k)+')':'')+'</p>'+ch.map(c=>'<button class="opt'+(c.semi===st.semi?' on':'')+'" data-s="'+c.semi+'"><span>'+esc(c.name)+'</span><small>'+(c.semi===0?'original':(c.semi>0?'+':'')+c.semi+' semitom'+(Math.abs(c.semi)>1?'s':''))+(st.capo?', formas de '+esc(keyName(song,c.semi-st.capo))+' (capo '+st.capo+')':'')+'</small></button>').join(''),
     m=>$$('.opt',m).forEach(b=>b.onclick=()=>{st.semi=+b.dataset.s;closeModal();done()}));
 }
 function pickCapo(song,st,done){
   const sug=suggestCapo(song,st.semi);
   let h='<h3>Capotraste</h3>';
+  h+='<p class="hint">A música continua soando em <b>'+esc(keyName(song,st.semi))+'</b>: cada casa de capo abaixa as formas em meio tom.</p>';
   if(sug)h+='<p class="hint">Sugestão para o tom '+esc(keyName(song,st.semi))+': <b style="color:var(--ouro)">capo '+sug.capo+'</b>, formas de '+esc(keyName(song,st.semi-sug.capo))+'.</p>';
   if(song.capo)h+='<p class="hint">A cifra original usa <b>capo na '+song.capo+'ª casa</b> (formas de '+esc(song.k)+').</p>';
   for(let c=0;c<=9;c++)h+='<button class="opt'+(c===st.capo?' on':'')+'" data-c="'+c+'"><span>'+(c?'Capo '+c:'Sem capo')+'</span><small>formas de '+esc(keyName(song,st.semi-c))+(sug&&sug.capo===c?', sugerido':'')+'</small></button>';

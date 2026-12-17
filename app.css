@@ -809,3 +809,19 @@ a.btn{display:inline-flex;align-items:center;justify-content:center;text-decorat
 .tile.sug .tile-ic svg{stroke:var(--dourado-forte)}
 #ftx,#far,#fct{font-family:var(--font);font-size:15px;min-height:0;white-space:pre-wrap;line-height:1.45;width:100%}
 @media (max-width:560px){.cd{width:50px}.cd svg{width:50px;height:63px}.cd figcaption{font-size:12px}}
+/* x de limpar a busca */
+input[type=search]::-webkit-search-cancel-button,input[type=search]::-webkit-search-decoration{-webkit-appearance:none;appearance:none;display:none}
+.sxw{position:relative;display:block;flex:1 1 auto;min-width:0}
+.sxw>input{width:100%;padding-right:46px!important}
+.sx{position:absolute;right:6px;top:50%;transform:translateY(-50%);width:34px;height:34px;border:0;border-radius:50%;background:var(--superficie2);color:var(--pedra);display:grid;place-items:center;cursor:pointer;padding:0}
+.sx[hidden]{display:none}
+.sx svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:2.4;stroke-linecap:round}
+.sx:hover{background:var(--dourado-fundo);color:var(--tinta)}
+.sx:focus-visible{outline:2px solid var(--marca);outline-offset:1px}
+/* desenhos dos acordes no tamanho do Cifra Club */
+.cdg{gap:6px;padding:6px 2px 4px}
+.cd{width:88px}
+.cd figcaption{font-size:15px;margin-bottom:1px;max-width:88px}
+.cd svg{width:84px;height:106px}
+@media (max-width:560px){.cd{width:70px}.cd svg{width:68px;height:86px}.cd figcaption{font-size:14px}}
+.ftone{margin:-4px 0 10px;grid-column:1/-1}
