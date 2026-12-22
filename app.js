@@ -426,16 +426,29 @@ function guardFit(sheet,box,res,o){
 }
 /* redesenha quando a área de leitura muda de tamanho (girar o celular, barra do navegador, teclado) */
 function watchSize(el,fn){
-  if(!('ResizeObserver' in window))return()=>{};
-  let w=el.offsetWidth,h=el.offsetHeight,t;
-  const ro=new ResizeObserver(()=>{const nw=el.offsetWidth,nh=el.offsetHeight;if(Math.abs(nw-w)<2&&Math.abs(nh-h)<2)return;w=nw;h=nh;clearTimeout(t);t=setTimeout(fn,90)});
-  ro.observe(el,{box:'border-box'});return()=>ro.disconnect();
+  let t;const later=()=>{clearTimeout(t);t=setTimeout(fn,90)};
+  /* a fonte do app chega depois do primeiro desenho (sobretudo no iPhone): quando ela troca, recalcula */
+  const fonts=document.fonts,onFont=()=>later();
+  if(fonts&&fonts.addEventListener)fonts.addEventListener('loadingdone',onFont);
+  if(fonts&&fonts.ready)fonts.ready.then(onFont);
+  if(!('ResizeObserver' in window))return()=>{clearTimeout(t);fonts&&fonts.removeEventListener&&fonts.removeEventListener('loadingdone',onFont)};
+  let w=el.offsetWidth,h=el.offsetHeight;
+  const ro=new ResizeObserver(()=>{const nw=el.offsetWidth,nh=el.offsetHeight;if(Math.abs(nw-w)<2&&Math.abs(nh-h)<2)return;w=nw;h=nh;later()});
+  ro.observe(el,{box:'border-box'});
+  /* cabeçalho que muda de altura (título que quebra em duas linhas) também muda o espaço da cifra */
+  const hd=el.querySelector('header');let hh=hd?hd.offsetHeight:0;
+  const rh=hd?new ResizeObserver(()=>{if(hd.classList.contains('hid'))return;const n=hd.offsetHeight;if(Math.abs(n-hh)<2)return;hh=n;later()}):null;
+  rh&&rh.observe(hd);
+  return()=>{ro.disconnect();rh&&rh.disconnect();clearTimeout(t);fonts&&fonts.removeEventListener&&fonts.removeEventListener('loadingdone',onFont)};
 }
 /* ajuste automático e, se houver zoom, tamanho fixo a partir do tamanho ajustado */
 function layoutSheet(sheet,box,o){
-  const r=fitSheet(sheet,box,o);if(!zoomStep)return guardFit(sheet,box,r,o);
-  const f=Math.max(9,Math.min(72,r.font*zoomFactor(zoomStep)));
-  return guardFit(sheet,box,fixedSheet(sheet,box,f,o),o);
+  const r=fitSheet(sheet,box,o);
+  const res=zoomStep?fixedSheet(sheet,box,Math.max(9,Math.min(72,r.font*zoomFactor(zoomStep))),o):r;
+  /* celular: nunca colunas. A cifra corre de cima para baixo, sem altura fixa, então nada pode
+     "transbordar" para uma coluna escondida à direita, mesmo se a fonte ou o cabeçalho mudarem depois. */
+  if(o.phone){sheet.classList.add('scroll');sheet.style.columnCount=1;markGaps(sheet);return{mode:'scroll',cols:1,font:res.font,pages:1}}
+  return guardFit(sheet,box,res,o);
 }
 /* celular: pelo navegador (Android Mobile, iPhone) ou pela tela física pequena com toque.
    Vale mesmo no "modo computador" do navegador, que finge uma tela larga. */
