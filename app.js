@@ -437,11 +437,22 @@ function layoutSheet(sheet,box,o){
   const f=Math.max(9,Math.min(72,r.font*zoomFactor(zoomStep)));
   return guardFit(sheet,box,fixedSheet(sheet,box,f,o),o);
 }
+/* celular: pelo navegador (Android Mobile, iPhone) ou pela tela física pequena com toque.
+   Vale mesmo no "modo computador" do navegador, que finge uma tela larga. */
+function isPhone(w,h){
+  const ua=navigator.userAgent||'';
+  if(/iPhone|iPod|Android.+Mobile|Windows Phone|Mobile.+Firefox|Opera Mini/i.test(ua))return true;
+  const coarse=!!(window.matchMedia&&matchMedia('(pointer:coarse)').matches);
+  const sw=Math.min(screen.width||w,screen.height||h);
+  return Math.min(w,h)<520||(coarse&&sw<600);
+}
+/* regra da tela: no celular sempre uma coluna; nas outras telas só usa colunas quando a música inteira cabe nelas.
+   Se não couber, uma coluna com rolagem para baixo. Nunca joga parte da cifra para fora da tela. */
 function screenOpts(w,h){
-  const phone=Math.min(w,h)<520;
-  const maxCols=w<560?1:w<980?2:3;
+  const phone=isPhone(w,h);
+  const maxCols=phone||w<560?1:w<980?2:3;
   const minFont=(w>=980&&!phone?15:16)*prefs.zoom;
-  return{maxCols,minFont,maxFont:Math.max(minFont,(phone?26:32)*prefs.zoom),allowScroll:phone,scrollFont:19*prefs.zoom};
+  return{maxCols,minFont,maxFont:Math.max(minFont,(phone?26:32)*prefs.zoom),allowScroll:true,scrollFont:(phone?19:22)*prefs.zoom,phone};
 }
 
 function keyChoices(song){const k=keyInfo(song.k);if(!k)return[];const out=[];for(let s=-5;s<=6;s++)out.push({semi:s,name:keyName(song,s)});return out}
