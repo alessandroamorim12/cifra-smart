@@ -840,20 +840,21 @@ function editSetlistMeta(sl,after,onNew,presetType){
     setlists.push(n);saveSets(n);closeModal();if(onNew){onNew(n);saveSets(n);return}location.hash='#/r/'+n.id;
   }});
 }
+const repQ={},REP_BUSCA_MIN=5;
 function viewSetlist(id){
   const sl=setlists.find(s=>s.id===id&&!s.del);if(!sl){view.innerHTML='<p class="empty page-pad">Repertório não encontrado.</p>';return}
   const ed=canEditSet(sl),keys=canKeys(sl);
   const draw=()=>{
     view.innerHTML='<div class="page-pad"><button class="backlnk" id="rback" type="button">'+IC.back+'<span>Repertórios</span></button><div class="rep-head"><div><h2 class="view" style="margin-bottom:2px">'+esc(sl.name)+'</h2><div class="meta">'+esc([fmtDate(sl.date),sl.type].filter(Boolean).join(', '))+(ed?' <button class="btn ghost" id="me" style="padding:3px 10px;margin-left:6px">Alterar</button>':'')+'</div></div>'+
       '<div class="btns"><button class="btn gold" id="play"'+(sl.items.length?'':' disabled')+'>Modo palco</button><button class="btn" id="pdf"'+(sl.items.length?'':' disabled')+'>PDF com índice</button><button class="btn" id="wd"'+(sl.items.length?'':' disabled')+' title="Só as letras, uma música por página, para montar os slides">Word para data show</button><button class="btn ghost" id="mais" aria-haspopup="dialog">Mais…</button></div></div>'+visLine(sl)+(sl.items.length?'<p class="hint lockline">'+(keys?'Os tons e capos abaixo ficam salvos neste repertório, para todos que o recebem. As músicas da biblioteca não mudam.':'🔒 Tons e capos definidos por quem criou o repertório. Você pode usar outro capo só no seu aparelho, dentro da música.')+'</p>':'')+(offlineSets[sl.id]?'<p class="hint" style="margin:-4px 0 10px">Disponível off-line neste aparelho.</p>':'')+
-      '<ol class="items">'+sl.items.map((it,i)=>{const s=byId.get(it.sid);if(!s)return'<li class="item"><span class="num">'+(i+1)+'</span><span class="nm gone">Música em avaliação ou removida</span>'+(ed?'<span class="mv"><button data-a="rm" data-i="'+i+'" aria-label="Remover">✕</button></span>':'<span></span>')+'</li>';
+      (sl.items.length>=REP_BUSCA_MIN?'<div class="search repsearch"><input id="rq" type="search" placeholder="Buscar neste repertório: nome, trecho da letra, artista ou nota" aria-label="Buscar neste repertório" autocomplete="off" enterkeyhint="go" value="'+esc(repQ[sl.id]||'')+'"><span class="rqn" id="rqn" aria-live="polite"></span></div>':'')+'<ol class="items">'+sl.items.map((it,i)=>{const s=byId.get(it.sid);if(!s)return'<li class="item" data-ri="'+i+'"><span class="num">'+(i+1)+'</span><span class="nm gone">Música em avaliação ou removida</span>'+(ed?'<span class="mv"><button data-a="rm" data-i="'+i+'" aria-label="Remover">✕</button></span>':'<span></span>')+'</li>';
         const ks=keyChoices(s),sm=itemSemi(s,it),cp=itemCapo(s,it),mc=capoMine(sl,it),acv=keyName(s,0),dif=sm!==0||cp!==(s.capo||0);
-        return'<li class="item"><span class="num">'+(i+1)+'</span><a class="nm" href="#/m/'+encodeURIComponent(s.id)+'?r='+sl.id+'&i='+i+'">'+esc(s.t)+'</a>'+(ed?'<span class="mv"><button data-a="up" data-i="'+i+'" aria-label="Subir">↑</button><button data-a="dn" data-i="'+i+'" aria-label="Descer">↓</button><button data-a="rm" data-i="'+i+'" aria-label="Remover">✕</button></span>':'<span></span>')+
+        return'<li class="item" data-ri="'+i+'"><span class="num">'+(i+1)+'</span><a class="nm" href="#/m/'+encodeURIComponent(s.id)+'?r='+sl.id+'&i='+i+'">'+esc(s.t)+'</a>'+(ed?'<span class="mv"><button data-a="up" data-i="'+i+'" aria-label="Subir">↑</button><button data-a="dn" data-i="'+i+'" aria-label="Descer">↓</button><button data-a="rm" data-i="'+i+'" aria-label="Remover">✕</button></span>':'<span></span>')+
         '<div class="opts">'+(ks.length?'<select data-f="tom" data-i="'+i+'" aria-label="Tom deste repertório"'+(sm?' class="chg"':'')+(keys?'':' disabled')+'>'+ks.map(k=>'<option value="'+k.semi+'"'+(k.semi===sm?' selected':'')+'>Tom '+esc(k.name)+(k.semi===0?' (acervo)':'')+'</option>').join('')+'</select>':'')+
         '<select data-f="capo" data-i="'+i+'" aria-label="Capo deste repertório"'+(cp!==(s.capo||0)?' class="chg"':'')+(keys?'':' disabled')+'>'+[0,1,2,3,4,5,6,7,8,9].map(c=>'<option value="'+c+'"'+(c===cp?' selected':'')+'>'+(c?'Capo '+c:'Sem capo')+'</option>').join('')+'</select>'+
         (keys&&dif?'<button class="lnk rst" data-rst="'+i+'" title="Voltar ao tom e capo do acervo">↺ acervo: '+esc(acv)+(s.capo?', capo '+s.capo:'')+'</button>':(dif?'<span class="acv">no acervo: '+esc(acv)+'</span>':''))+
         (mc!=null?'<span class="acv mine">seu capo: '+mc+' (só neste aparelho)</span>':'')+
-        '<input class="nt" data-f="note" data-i="'+i+'" value="'+esc(it.note||'')+'" placeholder="'+(sl.type==='Missa'?'Parte da missa (ex.: Entrada)':'Nota (ex.: intro só violão)')+'"'+(ed?'':' disabled')+'></div></li>'}).join('')+'</ol>'+
+        '<input class="nt" data-f="note" data-i="'+i+'" value="'+esc(it.note||'')+'" placeholder="'+(sl.type==='Missa'?'Parte da missa (ex.: Entrada)':'Nota (ex.: intro só violão)')+'"'+(ed?'':' disabled')+'></div></li>'}).join('')+'</ol><p class="empty" id="rqv" hidden>Nenhuma música deste repertório com essa busca.</p>'+
       (sl.items.length?'':'<p class="empty">Repertório vazio. Adicione as músicas na ordem em que serão tocadas.</p>')+
       (ed?'<div class="btns" style="margin-top:16px"><button class="btn" id="add">Adicionar músicas</button></div>':'')+'</div>';
     if($('#me'))$('#me').onclick=()=>editSetlistMeta(sl,draw);
@@ -881,6 +882,16 @@ function viewSetlist(id){
       if(f==='note')it.note=el.value;else if(!keys)return;else if(f==='tom')setItemTom(s,it,+el.value);else it.capo=+el.value;
       saveSets(sl);if(f!=='note')draw()});
     $$('[data-rst]').forEach(b=>b.onclick=()=>{const it=sl.items[+b.dataset.rst],s=byId.get(it.sid);setItemTom(s,it,0);it.capo=s.capo||0;saveSets(sl);draw();toast('Tom e capo do acervo')});
+    const rq=$('#rq');if(rq){
+      const filtra=()=>{const ws=norm(rq.value).split(/\s+/).filter(Boolean);let n=0,first=null;
+        $$('.items > li[data-ri]').forEach(li=>{const i=+li.dataset.ri,it=sl.items[i],s=it&&byId.get(it.sid);
+          const hay=s?searchIndex(s)+' '+norm(it.note||'')+' '+(i+1):'';const ok=!ws.length||ws.every(w=>hay.includes(w));
+          li.hidden=!ok;if(ok){n++;if(!first&&s)first=li}});
+        $('#rqn').textContent=ws.length?n+' de '+sl.items.length:'';$('#rqv').hidden=!ws.length||n>0;return first};
+      rq.oninput=()=>{repQ[sl.id]=rq.value;filtra()};
+      rq.onkeydown=e=>{if(e.key==='Enter'){const f=filtra();if(f){e.preventDefault();const a=$('a.nm',f);if(a)location.hash=a.getAttribute('href')}}else if(e.key==='Escape'&&rq.value){rq.value='';repQ[sl.id]='';filtra()}};
+      rq.addEventListener('search',()=>{repQ[sl.id]=rq.value;filtra()});
+      filtra();}
   };
   draw();
 }
