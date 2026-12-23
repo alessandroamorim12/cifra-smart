@@ -2255,14 +2255,14 @@ async function viewEvents(){
 const OPEN_SHAPES={
   /* maiores, menores e com sétima */
   'C':'x32010','D':'xx0232','E':'022100','G':'320003','A':'x02220',
-  'Dm':'xx0231','Em':'022000','Am':'x02210',
+  'Dm':'xx0231|xxx231','Em':'022000','Am':'x02210',
   'C7':'x32310','D7':'xx0212','E7':'020100','G7':'320001','A7':'x02020','B7':'x21202',
   'Dm7':'xx0211','Em7':'022030','Am7':'x02010',
-  'Cmaj7':'x32000','Dmaj7':'xx0222','Emaj7':'021100','Fmaj7':'xx3210','Gmaj7':'320002','Amaj7':'x02120',
+  'Cmaj7':'x32000','Dmaj7':'xx0222','Emaj7':'021100','Fmaj7':'xx3210','Gmaj7':'3x443x|1x342x','Amaj7':'x02120',
   /* 9 (como se escreve no Brasil: acorde com a nona), 2, 4 e 7(4) */
-  'Cadd9':'x32030','Dadd9':'xx0230','Eadd9':'024100','Gadd9':'320203','Aadd9':'x02420','Fadd9':'xx3213',
+  'Cadd9':'x32030','Dadd9':'xx0230','Eadd9':'024100','Gadd9':'3x020x|2xx1xx','Aadd9':'x02200|xx12xx','Fadd9':'xx3213',
   'Csus2':'x30033','Dsus2':'xx0230','Esus2':'024400','Gsus2':'300033','Asus2':'x02200',
-  'Csus4':'x33011','Dsus4':'xx0233','Esus4':'022200','Gsus4':'330013','Asus4':'x02230',
+  'Csus4':'x33011','Dsus4':'xx0233','Esus4':'022200','Gsus4':'355533:3|123411','Asus4':'x02230',
   'C7sus4':'x33311','D7sus4':'xx0213','E7sus4':'020200','G7sus4':'330011','A7sus4':'x02030','B7sus4':'x22200',
   /* sextas, 7(9), m7(9), menor com nona */
   'C6':'x32210','D6':'xx0202','E6':'022120','G6':'320000','A6':'x02222','Am6':'x02212','Dm6':'xx0201','Em6':'022020',
@@ -2272,12 +2272,12 @@ const OPEN_SHAPES={
   'E5':'022xxx','A5':'x022xx','D5':'xx023x','Caug':'x3211x','Eaug':'032110','Gaug':'32100x','Aaug':'x03221','Daug':'xx0332',
   /* com baixo trocado mais comuns */
   'C/E':'032010','C/G':'332010','C/B':'x22010','C/D':'xx0010','D/F#':'2x0232','D/A':'x00232','D/C':'x30232','D/E':'0x0232',
-  'G/B':'x20003','G/D':'xx0003','G/F#':'2x0003','G/A':'5x543x|3x421x','G/E':'020003','A/C#':'x4222x','A/E':'002220','A/G':'3x2220',
+  'G/B':'x20033|x1xx23','G/D':'xx0003','G/F#':'2x0003','G/A':'5x543x|3x421x','G/E':'020003','A/C#':'x4222x','A/E':'002220','A/G':'3x2220',
   'A/B':'x22220','Am/G':'3x2210','Am/C':'x32210','Am/E':'002210','Am/F#':'2x2210','Em/D':'xx0000','Em/B':'x22000','Em/G':'322000',
   'Em/C#':'x42000','E/G#':'4x245x|2x134x','E/B':'x22100','E/D':'xx0100','F/A':'x03211','F/C':'x33211','F/G':'3x3211','Dm/F':'1x0231',
   'Dm/C':'x30231','Bm/A':'x00432','Bm/F#':'2x4432','F#m/E':'0x4222','C#m/B':'x2x654','Gadd9/B':'x20203','Cadd9/E':'032030',
   'Dadd9/F#':'2x0230','Aadd9/C#':'x42200','Eadd9/G#':'4x2100','Am7/G':'3x2010','D7/F#':'2x0212','G7/B':'x20001','C7/E':'032310',
-  'Dsus4/F#':'2x0233','Asus4/C#':'x4223x','B/D#':'x6444x','G/F':'1x0003','D9/F#':'2x0230','E/F#':'2x2100','A/F#':'2x2220','C/A':'x02010','D/B':'x20232','Bm/G':'3x4432','E9/G#':'4x2102','A9/C#':'x4x220','C9/E':'032030','Em7/D':'xx0030','B7/D#':'x6x454'
+  'Dsus4/F#':'2x0233','Asus4/C#':'x4223x','B/D#':'x6444x','G/F':'1x0003','D9/F#':'2x0230','E/F#':'2x2100','A/F#':'2x2220','C/A':'x02010','D/B':'x20232','Bm/G':'3x4432','E9/G#':'4x2102','A9/C#':'x4x220','C9/E':'032030','Em7/D':'xx0030','B7/D#':'x6x454','G#m/B':'x2x144|x2x134'
 };
 /* moldes móveis: deslocamento de cada corda em relação à casa da tônica (null = não tocar) */
 const X=null;
@@ -2421,7 +2421,7 @@ function chordSVG(name,shape){
   for(let j=0;j<=N;j++)g+='<line x1="'+x0+'" y1="'+(y0+j*dy)+'" x2="'+(x0+5*dx)+'" y2="'+(y0+j*dy)+'"'+(j===0&&base===1?' class="nut"':'')+'/>';
   if(base>1)g+='<text x="'+(x0+5*dx+3)+'" y="'+(y0+dy*.75)+'" class="bf">'+base+'</text>';
   if(shape.barre&&shape.barre>=base){const cols=fr.map((v,i)=>v===shape.barre?i:-1).filter(i=>i>=0);if(cols.length>1){const y=y0+(shape.barre-base+.5)*dy;g+='<rect x="'+(x0+cols[0]*dx-3)+'" y="'+(y-3.2)+'" width="'+((cols[cols.length-1]-cols[0])*dx+6)+'" height="6.4" rx="3.2"/>'}}
-  fr.forEach((v,i)=>{const x=x0+i*dx;if(v<0)g+='<text x="'+x+'" y="'+(y0-5)+'" class="mx">×</text>';else if(v===0)g+='<circle cx="'+x+'" cy="'+(y0-7)+'" r="2.4" class="op"/>';else{const cy=y0+(v-base+.5)*dy,dn=shape.fingers&&shape.fingers[i];g+='<circle cx="'+x+'" cy="'+cy+'" r="'+(dn?4:3.3)+'"/>'+(dn?'<text x="'+x+'" y="'+(cy+2)+'" class="fn">'+dn+'</text>':'')}});
+  fr.forEach((v,i)=>{const x=x0+i*dx;if(v<0)g+='<text x="'+x+'" y="'+(y0-5)+'" class="mx">×</text>';else if(v===0)g+='<circle cx="'+x+'" cy="'+(y0-7)+'" r="2.4" class="op"/>';else if(shape.fingers&&shape.barre&&v===shape.barre&&fr.filter(w=>w===shape.barre).length>1){}else{const cy=y0+(v-base+.5)*dy,dn=shape.fingers&&shape.fingers[i];g+='<circle cx="'+x+'" cy="'+cy+'" r="'+(dn?4:3.3)+'"/>'+(dn?'<text x="'+x+'" y="'+(cy+2)+'" class="fn">'+dn+'</text>':'')}});
   return g+'</svg>';
 }
 /* tira de acordes da música, na ordem em que aparecem, já no tom e capo escolhidos */
