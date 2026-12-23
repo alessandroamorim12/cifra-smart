@@ -147,20 +147,20 @@ function viewImportSet(){
       for(const e of entries){
         if(!e.inc||!e.choice)continue;
         const tag=partTag(e.part||'');const note=tag||String(e.part||'').trim();
-        let sid=e.choice,capo=e.capo||0;
+        let sid=e.choice,capo=e.capo||0,sg=null;
         if(e.choice==='new'){
-          let sg=e.song;
+          sg=e.song;
           if(!sg&&e.url){b.textContent='Buscando '+e.label+'…';const d=await be.importLink(e.url);sg=linkSong(d);capo=d.capo||0}
           if(!sg)continue;
           const [base,paren]=CSImport.splitTitle(sg.title_full||e.label);
           const tags=new Set(CSImport.tagsFromText(paren).concat(tag?[tag]:[]));
-          const s={id:CSImport.slugify(base,taken),t:base,a:sg.a||e.artist||'',comp:sg.comp||'',k:sg.k||'',intro:sg.intro||'',note:sg.note||'',raw:sg.raw,tags:sortTags([...tags]),review:[],c:null,src:'Importado com o repertório “'+name+'”',isNew:true};
-          news.push(s);sid=s.id;
+          const s={id:CSImport.slugify(base,taken),t:base,a:sg.a||e.artist||'',comp:sg.comp||'',k:sg.k||'',capo:sg.capo||capo||0,video:sg.video||'',intro:sg.intro||'',note:sg.note||'',raw:sg.raw,tags:sortTags([...tags]),review:[],c:null,src:'Importado com o repertório “'+name+'”',isNew:true};
+          news.push(s);sid=s.id;sg=s;
         }else if(tag&&canEdit()){
           const s=updates.get(sid)||byId.get(sid);
           if(s&&!(s.tags||[]).includes(tag))updates.set(sid,Object.assign({},s,{tags:sortTags((s.tags||[]).concat(tag))}));
         }
-        capo=((byId.get(sid)||sg||{}).capo)||0;
+        capo=((byId.get(sid)||sg||{}).capo)||0; /* o repertório começa com o capo da própria cifra */
         items.push({sid,semi:0,capo,note});
       }
       let sugN=0;
