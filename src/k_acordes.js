@@ -25,7 +25,7 @@ const OPEN_SHAPES={
   'C/E':'032010','C/G':'332010','C/B':'x22010','C/D':'xx0010','D/F#':'2x0232','D/A':'x00232','D/C':'x30232','D/E':'0x0232',
   'G/B':'x20003','G/D':'xx0003','G/F#':'2x0003','G/A':'x00003','G/E':'020003','A/C#':'x4222x','A/E':'002220','A/G':'3x2220',
   'A/B':'x22220','Am/G':'3x2210','Am/C':'x32210','Am/E':'002210','Am/F#':'2x2210','Em/D':'xx0000','Em/B':'x22000','Em/G':'322000',
-  'Em/C#':'x42000','E/G#':'4x2100','E/B':'x22100','E/D':'xx0100','F/A':'x03211','F/C':'x33211','F/G':'3x3211','Dm/F':'1x0231',
+  'Em/C#':'x42000','E/G#':'4x245x|2x134x','E/B':'x22100','E/D':'xx0100','F/A':'x03211','F/C':'x33211','F/G':'3x3211','Dm/F':'1x0231',
   'Dm/C':'x30231','Bm/A':'x00432','Bm/F#':'2x4432','F#m/E':'0x4222','C#m/B':'x2x654','Gadd9/B':'x20203','Cadd9/E':'032030',
   'Dadd9/F#':'2x0230','Aadd9/C#':'x42200','Eadd9/G#':'4x2100','Am7/G':'3x2010','D7/F#':'2x0212','G7/B':'x20001','C7/E':'032310',
   'Dsus4/F#':'2x0233','Asus4/C#':'x4223x','B/D#':'x6444x','G/F':'1x0003','D9/F#':'2x0230','E/F#':'2x2100','A/F#':'2x2220','C/A':'x02010','D/B':'x20232','Bm/G':'3x4432','E9/G#':'4x2102','A9/C#':'x4x220','C9/E':'032030','Em7/D':'xx0030','B7/D#':'x6x454'
@@ -80,7 +80,8 @@ function chordQuality(suf){
   return'M';
 }
 const QN={M:'',m:'m'};
-const parseShape=str=>{const [f,b]=String(str).split(':');return{frets:[...f].map(c=>c==='x'?-1:parseInt(c,36)),barre:b?+b:0}};
+/* "4x245x|2x134x": casas de cada corda e, depois da barra, o dedo de cada uma (1 indicador … 4 mínimo) */
+const parseShape=str=>{const [fb,dd]=String(str).split('|');const [f,b]=fb.split(':');const o={frets:[...f].map(c=>c==='x'?-1:parseInt(c,36)),barre:b?+b:0};if(dd)o.fingers=[...dd].map(c=>c==='x'?0:+c);return o};
 function openLookup(root,q,bass){
   const qn=q==='M'?'':q==='m'?'m':q;const names=[SHARPN[root],FLATN[root]];const bn=bass==null?null:[SHARPN[bass],FLATN[bass]];
   for(const r of names){const base=r+qn;if(bn){for(const b of bn){if(OPEN_SHAPES[base+'/'+b])return parseShape(OPEN_SHAPES[base+'/'+b])}}else if(OPEN_SHAPES[base])return parseShape(OPEN_SHAPES[base])}
@@ -119,7 +120,7 @@ function withBarre(sh){
   /* pestana de verdade: 3 cordas ou mais na mesma casa, ou as duas mais agudas juntas (Dm7, F/A) */
   if(idx.length<2||(idx.length===2&&!(idx[0]===4&&idx[1]===5)))return sh;
   for(let i=idx[0];i<6;i++)if(f[i]<mn)return sh;
-  return{frets:f,barre:mn};
+  return{frets:f,barre:mn,fingers:sh.fingers};
 }
 function fingers(sh){const f=sh.frets;const fr=f.filter(v=>v>0);return fr.length-(sh.barre?Math.max(0,f.filter(v=>v===sh.barre).length-1):0)}
 /* confere o desenho: só notas do acorde, tônica e terça presentes, baixo certo, mão que alcança */
@@ -165,13 +166,13 @@ function chordShape(sym){
 }
 function chordSVG(name,shape){
   const fr=shape.frets,played=fr.filter(x=>x>0);const max=played.length?Math.max(...played):0,min=played.length?Math.min(...played):0;
-  const base=max<=4?1:min;const W=62,H=78,x0=10,y0=18,dx=8.4,dy=12,N=5;
+  const base=max<=5?1:min;const W=62,H=78,x0=10,y0=18,dx=8.4,dy=12,N=5;
   let g='<svg viewBox="0 0 '+W+' '+H+'" width="'+W+'" height="'+H+'" role="img" aria-label="Acorde '+esc(name)+'">';
   for(let i=0;i<6;i++)g+='<line x1="'+(x0+i*dx)+'" y1="'+y0+'" x2="'+(x0+i*dx)+'" y2="'+(y0+dy*N)+'"/>';
   for(let j=0;j<=N;j++)g+='<line x1="'+x0+'" y1="'+(y0+j*dy)+'" x2="'+(x0+5*dx)+'" y2="'+(y0+j*dy)+'"'+(j===0&&base===1?' class="nut"':'')+'/>';
   if(base>1)g+='<text x="'+(x0+5*dx+3)+'" y="'+(y0+dy*.75)+'" class="bf">'+base+'</text>';
   if(shape.barre&&shape.barre>=base){const cols=fr.map((v,i)=>v===shape.barre?i:-1).filter(i=>i>=0);if(cols.length>1){const y=y0+(shape.barre-base+.5)*dy;g+='<rect x="'+(x0+cols[0]*dx-3)+'" y="'+(y-3.2)+'" width="'+((cols[cols.length-1]-cols[0])*dx+6)+'" height="6.4" rx="3.2"/>'}}
-  fr.forEach((v,i)=>{const x=x0+i*dx;if(v<0)g+='<text x="'+x+'" y="'+(y0-5)+'" class="mx">×</text>';else if(v===0)g+='<circle cx="'+x+'" cy="'+(y0-7)+'" r="2.4" class="op"/>';else g+='<circle cx="'+x+'" cy="'+(y0+(v-base+.5)*dy)+'" r="3.3"/>'});
+  fr.forEach((v,i)=>{const x=x0+i*dx;if(v<0)g+='<text x="'+x+'" y="'+(y0-5)+'" class="mx">×</text>';else if(v===0)g+='<circle cx="'+x+'" cy="'+(y0-7)+'" r="2.4" class="op"/>';else{const cy=y0+(v-base+.5)*dy,dn=shape.fingers&&shape.fingers[i];g+='<circle cx="'+x+'" cy="'+cy+'" r="'+(dn?4:3.3)+'"/>'+(dn?'<text x="'+x+'" y="'+(cy+2)+'" class="fn">'+dn+'</text>':'')}});
   return g+'</svg>';
 }
 /* tira de acordes da música, na ordem em que aparecem, já no tom e capo escolhidos */

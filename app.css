@@ -837,3 +837,4 @@ input[type=search]::-webkit-search-cancel-button,input[type=search]::-webkit-sea
 .stage .rail #tkb{display:flex;flex-direction:column;align-items:center;justify-content:center;line-height:1.1;width:50px;height:auto;min-height:56px;border-radius:12px;padding:4px 2px;gap:1px}
 .stage .rail #tkb small{font-size:11px;font-weight:700;opacity:.85}.stage .rail #tkb b{font-size:19px;color:#5BD7EA}
 .stage.locked .grp.tk{visibility:hidden}
+.cd svg text.fn{fill:var(--superficie);font-size:5.6px;font-weight:800;text-anchor:middle}
