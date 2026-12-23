@@ -118,9 +118,20 @@ function viewSong(id,q){
   const song=byId.get(id);if(!song){view.innerHTML='<p class="empty page-pad" id="snf">'+(syncing||!SONGS.length?'Carregando a música…':'Música não encontrada.')+'</p>';return}
   document.body.classList.add('immersive');
   const sid=q.get('r'),idx=+q.get('i');const sl=sid&&setlists.find(x=>x.id===sid);const item=sl&&sl.items[idx];
-  const st=item?{semi:item.semi||0,capo:item.capo!=null?item.capo:(song.capo||0)}:Object.assign({semi:0,capo:song.capo||0},songState[id]);
+  /* no repertório: tom travado do repertório + capo (do repertório ou só deste aparelho). Na biblioteca: sempre o tom do acervo. */
+  const ctx=()=>item?{keys:canKeys(sl),name:sl.name,repCapo:itemCapo(song,item),mine:capoMine(sl,item)!=null}:null;
+  const st=item?{semi:itemSemi(song,item),capo:playCapo(sl,song,item),ctx:ctx()}:{semi:0,capo:song.capo||0};
   let page=0,res=null;
-  const save=()=>{if(item&&canEditSet(sl)){item.semi=st.semi;item.capo=st.capo;saveSets(sl)}else{songState[id]={semi:st.semi,capo:st.capo};store.set('songState',songState)}};
+  const save=()=>{
+    if(!item)return;
+    const keys=canKeys(sl);let ch=false;
+    if(keys&&st.semi!==itemSemi(song,item)){setItemTom(song,item,st.semi);ch=true}
+    if(st.scope==='limpar'){setCapoEu(sl,item,null)}
+    else if(st.scope==='rep'&&keys){if(st.capo!==itemCapo(song,item)){item.capo=st.capo;ch=true}setCapoEu(sl,item,null)}
+    else if(st.scope==='eu'||(!keys&&st.capo!==itemCapo(song,item))){setCapoEu(sl,item,st.capo===itemCapo(song,item)?null:st.capo)}
+    delete st.scope;st.ctx=ctx();
+    if(ch){saveSets(sl);toast('Salvo no repertório “'+sl.name+'”')}
+  };
   view.innerHTML='<section class="song">'+
     '<header class="shead" id="shead"><div class="shrow"><button class="back" aria-label="Voltar">'+IC.back+'</button><div class="st"><h1>'+esc(song.t)+'</h1><div class="by">'+esc(song.a||'')+(item?(song.a?', ':'')+'no repertório '+esc(sl.name):'')+'</div>'+(song.comp?'<div class="comp">Composição: '+esc(song.comp)+'</div>':'')+'</div>'+
     (item?'<div class="setnav"><button id="snp" aria-label="Música anterior do repertório"'+(idx>0?'':' disabled')+'>‹</button><span>'+(idx+1)+'/'+sl.items.length+'</span><button id="snn" aria-label="Próxima música do repertório"'+(idx<sl.items.length-1?'':' disabled')+'>›</button></div>':'')+
@@ -137,9 +148,13 @@ function viewSong(id,q){
   const sheet=$('#sheet'),wrap=$('#wrap');
   const render=()=>{
     const orig=keyName(song,0),cur=keyName(song,st.semi);
-    $('#kb').classList.toggle('chg',!!st.semi);$('#kb').innerHTML='<small>Tom</small><b>'+esc(cur)+'</b>';$('#kb').title=st.semi?'Original: '+orig:'';
-    $('#capo').innerHTML='<small>Capo</small><b>'+st.capo+'</b>';$('#capo').classList.toggle('on',st.capo>0);
+    const lk=item&&!canKeys(sl),mine=item&&capoMine(sl,item)!=null;
+    $('#kb').classList.toggle('chg',!!st.semi);$('#kb').classList.toggle('lockd',!!lk);$('#kb').innerHTML='<small>'+(item?'Tom rep.':'Tom')+(lk?' 🔒':'')+'</small><b>'+esc(cur)+'</b>';$('#kb').title=item?'Tom deste repertório'+(st.semi?' (no acervo: '+orig+')':''):(st.semi?'Tom do acervo: '+orig:'');
+    $('#capo').innerHTML='<small>'+(mine?'Seu capo':'Capo')+'</small><b>'+st.capo+'</b>';$('#capo').classList.toggle('on',st.capo>0);$('#capo').classList.toggle('mine',!!mine);
     const notes=[];
+    if(item)notes.push('Tom deste repertório: <b>'+esc(cur)+'</b>'+(st.semi?' (no acervo: '+esc(orig)+')':' (o mesmo do acervo)')+(lk?'. Definido por quem criou o repertório.':'.'));
+    else if(st.semi)notes.push('Tom mudado só nesta visita. A música da biblioteca continua em '+esc(orig)+'.');
+    if(mine)notes.push('Capo só neste aparelho; o repertório usa '+(itemCapo(song,item)?'capo '+itemCapo(song,item):'sem capo')+'.');
     if(st.capo>0)notes.push('<b>Capo na '+st.capo+'ª casa</b>: formas de '+esc(keyName(song,st.semi-st.capo))+', soando em '+esc(cur)+'.');
     else if(song.capo)notes.push('A cifra original usa capo na '+song.capo+'ª casa; aqui sem capo, com os acordes no tom real.');
     if(song.note)notes.push(esc(song.note));
@@ -182,7 +197,10 @@ function viewSong(id,q){
     (canEdit()?mGroup([editsDirect(song)?mItem('m-ed','edit','Editar música','cifra, título e rótulos'):mItem('m-ed','edit','Sugerir correção','um administrador aprova a mudança')]):mGroup([mItem('m-ed','edit','Sugerir correção','entre com sua conta para sugerir')])),
     m=>{$('#m-aa',m).onclick=()=>{closeModal();pickDisplay(render)};$('#m-share',m).onclick=()=>shareSong(song,st);$('#m-pdf',m).onclick=()=>{closeModal();makeSongPdf(song,st)};
       $('#m-add',m).onclick=()=>{closeModal();if(needLogin('adicionar músicas aos repertórios'))return;addToSetlist(song,st)};
-      if($('#m-ed',m))$('#m-ed',m).onclick=()=>{closeModal();openEditor(song)}});
+      if($('#m-ed',m))$('#m-ed',m).onclick=()=>{closeModal();
+        if(!item){openEditor(song);return}
+        openModal('<h3>Editar a música da biblioteca?</h3><p>Essa edição muda <b>'+esc(song.t)+'</b> para todos, em todos os repertórios.</p><p class="hint">Para mudar só o tom ou o capo do repertório “'+esc(sl.name)+'”, use os botões Tom e Capo no alto da música.</p><div class="btns"><button class="btn gold" id="edy">Editar a música da biblioteca</button><button class="btn ghost" id="edn">Cancelar</button></div>',
+          mm=>{$('#edn',mm).onclick=closeModal;$('#edy',mm).onclick=()=>{closeModal();openEditor(song)}})}});
   $$('#pager [data-p]').forEach(b=>b.onclick=()=>turn(+b.dataset.p));
   $$('.shctl [data-z]').forEach(b=>b.onclick=()=>{setZoom(zoomStep+(+b.dataset.z));page=0;layout()});
   $('#zl').onclick=()=>{setZoom(0);page=0;layout()};
@@ -283,15 +301,17 @@ function editSetlistMeta(sl,after,onNew,presetType){
 }
 function viewSetlist(id){
   const sl=setlists.find(s=>s.id===id&&!s.del);if(!sl){view.innerHTML='<p class="empty page-pad">Repertório não encontrado.</p>';return}
-  const ed=canEditSet(sl);
+  const ed=canEditSet(sl),keys=canKeys(sl);
   const draw=()=>{
     view.innerHTML='<div class="page-pad"><button class="backlnk" id="rback" type="button">'+IC.back+'<span>Repertórios</span></button><div class="rep-head"><div><h2 class="view" style="margin-bottom:2px">'+esc(sl.name)+'</h2><div class="meta">'+esc([fmtDate(sl.date),sl.type].filter(Boolean).join(', '))+(ed?' <button class="btn ghost" id="me" style="padding:3px 10px;margin-left:6px">Alterar</button>':'')+'</div></div>'+
-      '<div class="btns"><button class="btn gold" id="play"'+(sl.items.length?'':' disabled')+'>Modo palco</button><button class="btn" id="pdf"'+(sl.items.length?'':' disabled')+'>PDF com índice</button><button class="btn" id="wd"'+(sl.items.length?'':' disabled')+' title="Só as letras, uma música por página, para montar os slides">Word para data show</button><button class="btn ghost" id="mais" aria-haspopup="dialog">Mais…</button></div></div>'+visLine(sl)+(offlineSets[sl.id]?'<p class="hint" style="margin:-4px 0 10px">Disponível off-line neste aparelho.</p>':'')+
+      '<div class="btns"><button class="btn gold" id="play"'+(sl.items.length?'':' disabled')+'>Modo palco</button><button class="btn" id="pdf"'+(sl.items.length?'':' disabled')+'>PDF com índice</button><button class="btn" id="wd"'+(sl.items.length?'':' disabled')+' title="Só as letras, uma música por página, para montar os slides">Word para data show</button><button class="btn ghost" id="mais" aria-haspopup="dialog">Mais…</button></div></div>'+visLine(sl)+(sl.items.length?'<p class="hint lockline">'+(keys?'Os tons e capos abaixo ficam salvos neste repertório, para todos que o recebem. As músicas da biblioteca não mudam.':'🔒 Tons e capos definidos por quem criou o repertório. Você pode usar outro capo só no seu aparelho, dentro da música.')+'</p>':'')+(offlineSets[sl.id]?'<p class="hint" style="margin:-4px 0 10px">Disponível off-line neste aparelho.</p>':'')+
       '<ol class="items">'+sl.items.map((it,i)=>{const s=byId.get(it.sid);if(!s)return'<li class="item"><span class="num">'+(i+1)+'</span><span class="nm gone">Música em avaliação ou removida</span>'+(ed?'<span class="mv"><button data-a="rm" data-i="'+i+'" aria-label="Remover">✕</button></span>':'<span></span>')+'</li>';
-        const ks=keyChoices(s);
+        const ks=keyChoices(s),sm=itemSemi(s,it),cp=itemCapo(s,it),mc=capoMine(sl,it),acv=keyName(s,0),dif=sm!==0||cp!==(s.capo||0);
         return'<li class="item"><span class="num">'+(i+1)+'</span><a class="nm" href="#/m/'+encodeURIComponent(s.id)+'?r='+sl.id+'&i='+i+'">'+esc(s.t)+'</a>'+(ed?'<span class="mv"><button data-a="up" data-i="'+i+'" aria-label="Subir">↑</button><button data-a="dn" data-i="'+i+'" aria-label="Descer">↓</button><button data-a="rm" data-i="'+i+'" aria-label="Remover">✕</button></span>':'<span></span>')+
-        '<div class="opts">'+(ks.length?'<select data-f="semi" data-i="'+i+'" aria-label="Tom"'+((it.semi||0)?' class="chg"':'')+(ed?'':' disabled')+'>'+ks.map(k=>'<option value="'+k.semi+'"'+(k.semi===(it.semi||0)?' selected':'')+'>Tom '+esc(k.name)+(k.semi===0?' (original)':'')+'</option>').join('')+'</select>':'')+
-        '<select data-f="capo" data-i="'+i+'" aria-label="Capo"'+((it.capo||0)?' class="chg"':'')+(ed?'':' disabled')+'>'+[0,1,2,3,4,5,6,7].map(c=>'<option value="'+c+'"'+(c===(it.capo||0)?' selected':'')+'>'+(c?'Capo '+c:'Sem capo')+'</option>').join('')+'</select>'+
+        '<div class="opts">'+(ks.length?'<select data-f="tom" data-i="'+i+'" aria-label="Tom deste repertório"'+(sm?' class="chg"':'')+(keys?'':' disabled')+'>'+ks.map(k=>'<option value="'+k.semi+'"'+(k.semi===sm?' selected':'')+'>Tom '+esc(k.name)+(k.semi===0?' (acervo)':'')+'</option>').join('')+'</select>':'')+
+        '<select data-f="capo" data-i="'+i+'" aria-label="Capo deste repertório"'+(cp!==(s.capo||0)?' class="chg"':'')+(keys?'':' disabled')+'>'+[0,1,2,3,4,5,6,7,8,9].map(c=>'<option value="'+c+'"'+(c===cp?' selected':'')+'>'+(c?'Capo '+c:'Sem capo')+'</option>').join('')+'</select>'+
+        (keys&&dif?'<button class="lnk rst" data-rst="'+i+'" title="Voltar ao tom e capo do acervo">↺ acervo: '+esc(acv)+(s.capo?', capo '+s.capo:'')+'</button>':(dif?'<span class="acv">no acervo: '+esc(acv)+'</span>':''))+
+        (mc!=null?'<span class="acv mine">seu capo: '+mc+' (só neste aparelho)</span>':'')+
         '<input class="nt" data-f="note" data-i="'+i+'" value="'+esc(it.note||'')+'" placeholder="'+(sl.type==='Missa'?'Parte da missa (ex.: Entrada)':'Nota (ex.: intro só violão)')+'"'+(ed?'':' disabled')+'></div></li>'}).join('')+'</ol>'+
       (sl.items.length?'':'<p class="empty">Repertório vazio. Adicione as músicas na ordem em que serão tocadas.</p>')+
       (ed?'<div class="btns" style="margin-top:16px"><button class="btn" id="add">Adicionar músicas</button></div>':'')+'</div>';
@@ -316,7 +336,10 @@ function viewSetlist(id){
       if($('#del',m))$('#del',m).onclick=()=>{closeModal();askConfirm('Excluir o repertório “'+sl.name+'”? As músicas continuam na biblioteca.',()=>{sl.del=true;saveSets(sl);location.hash='#/r'})};
     });
     $$('.mv button').forEach(b=>b.onclick=()=>{const i=+b.dataset.i,a=b.dataset.a;const it=sl.items;if(a==='rm')it.splice(i,1);else{const j=a==='up'?i-1:i+1;if(j<0||j>=it.length)return;[it[i],it[j]]=[it[j],it[i]]}saveSets(sl);draw()});
-    $$('[data-f]').forEach(el=>el.onchange=()=>{const it=sl.items[+el.dataset.i];const f=el.dataset.f;it[f]=f==='note'?el.value:+el.value;if(f!=='note')el.classList.toggle('chg',+el.value!==0);saveSets(sl)});
+    $$('[data-f]').forEach(el=>el.onchange=()=>{const it=sl.items[+el.dataset.i],s=byId.get(it.sid);const f=el.dataset.f;
+      if(f==='note')it.note=el.value;else if(!keys)return;else if(f==='tom')setItemTom(s,it,+el.value);else it.capo=+el.value;
+      saveSets(sl);if(f!=='note')draw()});
+    $$('[data-rst]').forEach(b=>b.onclick=()=>{const it=sl.items[+b.dataset.rst],s=byId.get(it.sid);setItemTom(s,it,0);it.capo=s.capo||0;saveSets(sl);draw();toast('Tom e capo do acervo')});
   };
   draw();
 }
@@ -330,15 +353,15 @@ function pickSongs(sl,done){
       $$('#pl input').forEach(c=>c.onchange=()=>{const i=chosen.indexOf(c.dataset.id);if(c.checked&&i<0)chosen.push(c.dataset.id);else if(!c.checked&&i>=0)chosen.splice(i,1);$('#pa').textContent=chosen.length?'Adicionar '+chosen.length:'Adicionar'})};
     draw();$('#pq').oninput=e=>{q=e.target.value;draw()};$('#cx').onclick=closeModal;
     $('#pa').onclick=()=>{const mt=TAGS.filter(t=>t.grupo==='missa').map(t=>t.nome);
-      for(const id of chosen){const s=byId.get(id);const note=isMissa?(sortTags((s.tags||[]).filter(t=>mt.includes(t)))[0]||''):'';sl.items.push({sid:id,semi:0,capo:s.capo||0,note})}
+      for(const id of chosen){const s=byId.get(id);const note=isMissa?(sortTags((s.tags||[]).filter(t=>mt.includes(t)))[0]||''):'';sl.items.push({sid:id,tom:keyName(s,0),semi:0,capo:s.capo||0,note})}
       saveSets(sl);closeModal();done();if(chosen.length)toast(chosen.length+' adicionada'+(chosen.length>1?'s':''))};
   });
 }
 function addToSetlist(song,st){
   const mine=setlists.filter(s=>!s.del&&canEditSet(s));
   openModal('<h3>Adicionar ao repertório</h3><p class="hint">Entra no tom '+esc(keyName(song,st.semi))+(st.capo?', capo '+st.capo:'')+'.</p>'+mine.map(s=>'<button class="opt" data-id="'+s.id+'"><span>'+esc(s.name)+'</span><small>'+esc(fmtDate(s.date))+'</small></button>').join('')+'<button class="opt" id="nn"><span>Novo repertório…</span></button>',
-  m=>{$$('.opt[data-id]',m).forEach(b=>b.onclick=()=>{const s=setlists.find(x=>x.id===b.dataset.id);s.items.push({sid:song.id,semi:st.semi,capo:st.capo,note:''});saveSets(s);closeModal();toast('Adicionada a “'+s.name+'”')});
-    $('#nn').onclick=()=>editSetlistMeta(null,null,n=>{n.items.push({sid:song.id,semi:st.semi,capo:st.capo,note:''});toast('Repertório criado com esta música')})});
+  m=>{$$('.opt[data-id]',m).forEach(b=>b.onclick=()=>{const s=setlists.find(x=>x.id===b.dataset.id);s.items.push({sid:song.id,tom:keyName(song,st.semi),semi:st.semi,capo:st.capo,note:''});saveSets(s);closeModal();toast('Adicionada a “'+s.name+'”')});
+    $('#nn').onclick=()=>editSetlistMeta(null,null,n=>{n.items.push({sid:song.id,tom:keyName(song,st.semi),semi:st.semi,capo:st.capo,note:''});toast('Repertório criado com esta música')})});
 }
 function exportSetlist(sl){
   const songs=sl.items.map(it=>byId.get(it.sid)).filter(Boolean).map(s=>({id:s.id,t:s.t,a:s.a,comp:s.comp||'',k:s.k,capo:s.capo||0,video:s.video||'',intro:s.intro,raw:s.raw,tags:s.tags}));

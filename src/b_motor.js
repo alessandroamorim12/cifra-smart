@@ -284,7 +284,9 @@ function screenOpts(w,h){
 function keyChoices(song){const k=keyInfo(song.k);if(!k)return[];const out=[];for(let s=-5;s<=6;s++)out.push({semi:s,name:keyName(song,s)});return out}
 function pickKey(song,st,done){
   const ch=keyChoices(song);if(!ch.length){toast('Tom original não reconhecido');return}
-  openModal('<h3>Escolher tom</h3><p class="hint">Original: '+esc(keyName(song,0))+(song.capo?' (capo na '+song.capo+'ª casa, formas de '+esc(song.k)+')':'')+'</p>'+ch.map(c=>'<button class="opt'+(c.semi===st.semi?' on':'')+'" data-s="'+c.semi+'"><span>'+esc(c.name)+'</span><small>'+(c.semi===0?'original':(c.semi>0?'+':'')+c.semi+' semitom'+(Math.abs(c.semi)>1?'s':''))+(st.capo?', formas de '+esc(keyName(song,c.semi-st.capo))+' (capo '+st.capo+')':'')+'</small></button>').join(''),
+  const cx=st.ctx;
+  if(cx&&!cx.keys){openModal('<h3>Tom travado</h3><p>Neste repertório, <b>'+esc(song.t)+'</b> é tocada em <b>'+esc(keyName(song,st.semi))+'</b>. Só quem criou o repertório pode mudar o tom.</p><p class="hint">Para tocar com outras formas sem mudar o som, use o capo: ele vale só neste aparelho.</p><div class="btns"><button class="btn gold" id="kok">Entendi</button></div>',m=>{$('#kok',m).onclick=closeModal});return}
+  openModal('<h3>'+(cx?'Tom deste repertório':'Escolher tom')+'</h3>'+(cx?'<p class="hint">Fica salvo no repertório “'+esc(cx.name)+'” para todos que o recebem. A música da biblioteca continua em '+esc(keyName(song,0))+'.</p>':'<p class="hint">Só para esta visita: a música da biblioteca continua no tom dela.</p>')+'<p class="hint">Tom do acervo: '+esc(keyName(song,0))+(song.capo?' (capo na '+song.capo+'ª casa, formas de '+esc(song.k)+')':'')+'</p>'+ch.map(c=>'<button class="opt'+(c.semi===st.semi?' on':'')+'" data-s="'+c.semi+'"><span>'+esc(c.name)+'</span><small>'+(c.semi===0?'tom do acervo':(c.semi>0?'+':'')+c.semi+' semitom'+(Math.abs(c.semi)>1?'s':''))+(st.capo?', formas de '+esc(keyName(song,c.semi-st.capo))+' (capo '+st.capo+')':'')+'</small></button>').join(''),
     m=>$$('.opt',m).forEach(b=>b.onclick=()=>{st.semi=+b.dataset.s;closeModal();done()}));
 }
 function pickCapo(song,st,done){
@@ -293,8 +295,15 @@ function pickCapo(song,st,done){
   h+='<p class="hint">A música continua soando em <b>'+esc(keyName(song,st.semi))+'</b>: cada casa de capo abaixa as formas em meio tom.</p>';
   if(sug)h+='<p class="hint">Sugestão para o tom '+esc(keyName(song,st.semi))+': <b style="color:var(--ouro)">capo '+sug.capo+'</b>, formas de '+esc(keyName(song,st.semi-sug.capo))+'.</p>';
   if(song.capo)h+='<p class="hint">A cifra original usa <b>capo na '+song.capo+'ª casa</b> (formas de '+esc(song.k)+').</p>';
+  const cx=st.ctx;let scope=cx?(cx.keys&&!cx.mine?'rep':'eu'):'';
+  if(cx){
+    if(cx.keys)h+='<div class="chips segs" role="radiogroup" aria-label="Para quem vale o capo" style="margin:4px 0 10px"><button class="chip'+(scope==='rep'?' on':'')+'" data-sc="rep" role="radio" aria-checked="'+(scope==='rep')+'">Para todos do repertório</button><button class="chip'+(scope==='eu'?' on':'')+'" data-sc="eu" role="radio" aria-checked="'+(scope==='eu')+'">Só neste aparelho</button></div>';
+    else h+='<p class="hint">O capo que você escolher vale <b>só neste aparelho</b>. O repertório usa '+(cx.repCapo?'capo '+cx.repCapo:'sem capo')+'.</p>';
+    if(cx.mine)h+='<button class="opt" data-c="rep"><span>Usar o capo do repertório</span><small>'+(cx.repCapo?'capo '+cx.repCapo:'sem capo')+', formas de '+esc(keyName(song,st.semi-cx.repCapo))+'</small></button>';
+  }
   for(let c=0;c<=9;c++)h+='<button class="opt'+(c===st.capo?' on':'')+'" data-c="'+c+'"><span>'+(c?'Capo '+c:'Sem capo')+'</span><small>formas de '+esc(keyName(song,st.semi-c))+(sug&&sug.capo===c?', sugerido':'')+'</small></button>';
-  openModal(h,m=>$$('.opt',m).forEach(b=>b.onclick=()=>{st.capo=+b.dataset.c;closeModal();done()}));
+  openModal(h,m=>{$$('[data-sc]',m).forEach(b=>b.onclick=()=>{scope=b.dataset.sc;$$('[data-sc]',m).forEach(x=>{x.classList.toggle('on',x===b);x.setAttribute('aria-checked',x===b)})});
+    $$('.opt',m).forEach(b=>b.onclick=()=>{if(b.dataset.c==='rep'){st.capo=cx.repCapo;st.scope='limpar'}else{st.capo=+b.dataset.c;st.scope=scope}closeModal();done()})});
 }
 /* modo noturno: automático (segue o aparelho), claro ou noturno */
 function getTema(){const t=store.get('tema','auto');return t==='claro'||t==='escuro'?t:'auto'}

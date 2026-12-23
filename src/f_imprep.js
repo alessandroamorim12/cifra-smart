@@ -35,12 +35,17 @@ function entriesFromLines(lines){
     if(!l||CSImport.isChordLine(l))continue;
     l=l.replace(/^\s*(\d{1,3}\s*[.)\-–ºª]?|[-•*·▪●])\s*/,'').trim();if(!l)continue;
     if(isPartHeader(l.replace(/[:\-–—]\s*$/,''))){cur=partTag(l.replace(/[:\-–—]\s*$/,''))||l.replace(/[:\-–—]\s*$/,'');continue}
+    /* tom escrito na lista: "Vamos Celebrar (D)", "Vamos Celebrar - Tom Em", "Tom: F#m", "capo 2" */
+    let tom='',capo=null;
+    const cm=/[\s,;|(–—-]*\b[Cc]apo\s*(?:na\s*)?(\d{1,2})\s*(?:ª|a)?\s*(?:casa)?\)?\s*$/.exec(l);if(cm&&+cm[1]<=11){capo=+cm[1];l=l.slice(0,cm.index).trim()}
+    const tm=/\s*(?:[(\[]\s*(?:[Tt][Oo][Mm]\s*[:\-]?\s*)?([A-G][#b]?m?)\s*[)\]]|[,;|–—-]?\s*\b[Tt][Oo][Mm]\s*[:\-]?\s*([A-G][#b]?m?))\s*$/.exec(l);
+    if(tm&&keyInfo(tm[1]||tm[2])){tom=tm[1]||tm[2];l=l.slice(0,tm.index).trim()}
     let [part,rest]=splitPart(l);
     let [title,paren]=CSImport.splitTitle(rest);
     if(!part&&paren&&partTag(paren))part=partTag(paren);
     let artist='';const dm=/^(.*?)\s+[-–—]\s+(.+)$/.exec(title);if(dm){title=dm[1];artist=dm[2]}
     if(title.length<2||title.length>90)continue;
-    out.push({label:title,artist,part:part?partTag(part)||part:cur,song:null,url:''});
+    out.push({label:title,artist,part:part?partTag(part)||part:cur,song:null,url:'',tom,capoL:capo});
   }
   return out;
 }
@@ -124,7 +129,7 @@ function viewImportSet(){
   function draw(){
     $('#iout').innerHTML='<h3 class="grp" style="margin-top:18px">'+entries.length+' música'+(entries.length===1?'':'s')+' encontrada'+(entries.length===1?'':'s')+'</h3><ol class="items imp">'+entries.map((e,i)=>{
       const st=e.choice==='new'?'<span class="st nova">Nova</span>':e.choice?'<span class="st ref">No app</span>':'<span class="st off">Fora</span>';
-      return '<li class="item'+(e.inc?'':' off')+'" data-i="'+i+'"><span class="num"><input type="checkbox" class="inc"'+(e.inc?' checked':'')+' aria-label="Incluir"></span><span class="nm">'+esc(e.label)+(e.artist?' <small class="hint" style="margin:0">'+esc(e.artist)+'</small>':'')+' '+st+'</span><span></span>'+
+      return '<li class="item'+(e.inc?'':' off')+'" data-i="'+i+'"><span class="num"><input type="checkbox" class="inc"'+(e.inc?' checked':'')+' aria-label="Incluir"></span><span class="nm">'+esc(e.label)+(e.tom?' <b class="tomc">Tom '+esc(e.tom)+(e.capoL?', capo '+e.capoL:'')+'</b>':'')+(e.artist?' <small class="hint" style="margin:0">'+esc(e.artist)+'</small>':'')+' '+st+'</span><span></span>'+
         '<div class="opts"><input class="nt pt" value="'+esc(e.part||'')+'" placeholder="Parte da missa ou rótulo (ex.: Entrada)" aria-label="Parte"><select class="ch" aria-label="Música">'+optHTML(e)+'</select><input class="nt sq" placeholder="Procurar outra no app…" aria-label="Procurar no app"></div></li>'}).join('')+'</ol>';
     $$('#iout li[data-i]').forEach(li=>{const e=entries[+li.dataset.i];
       $('.inc',li).onchange=ev=>{e.inc=ev.target.checked;li.classList.toggle('off',!e.inc);act()};
@@ -161,7 +166,11 @@ function viewImportSet(){
           if(s&&!(s.tags||[]).includes(tag))updates.set(sid,Object.assign({},s,{tags:sortTags((s.tags||[]).concat(tag))}));
         }
         capo=((byId.get(sid)||sg||{}).capo)||0; /* o repertório começa com o capo da própria cifra */
-        items.push({sid,semi:0,capo,note});
+        /* tom do repertório: o que a lista trouxe; senão, o do acervo */
+        const so=byId.get(sid)||sg,ti=e.tom&&keyInfo(e.tom),oi=so&&keyInfo(keyName(so,0));
+        let semi=0;if(ti&&oi&&ti.minor===oi.minor){semi=mod(ti.pc-oi.pc);if(semi>6)semi-=12}
+        if(e.capoL!=null)capo=e.capoL;
+        items.push({sid,tom:so?keyName(so,semi):(e.tom||''),semi,capo,note});
       }
       let sugN=0;
       if(news.length){b.textContent='Cadastrando '+news.length+' música(s)…';await saveSongEdits(news)}

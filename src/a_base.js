@@ -56,6 +56,23 @@ const PAPEL={colaborador:'Colaborador',admin:'Administrador',master:'Administrad
 const isOwnerSet=sl=>!sl.shared&&(!sl.owner||(!!PERFIL&&sl.owner===PERFIL.id));
 const isMemberSet=sl=>!sl.shared&&!!sl.owner&&!!PERFIL&&sl.owner!==PERFIL.id;
 const canEditSet=sl=>logged()&&!sl.shared;
+/* tons travados: só quem criou o repertório (ou um administrador) muda tom e capo; quem recebeu vê e toca */
+const canKeys=sl=>!!sl&&canEditSet(sl)&&(!sl.owner||(PERFIL&&sl.owner===PERFIL.id)||isAdmin());
+/* o tom do repertório é guardado por extenso ("E"); a diferença para o acervo é calculada na hora,
+   então uma correção de tom no acervo não muda o repertório */
+function itemSemi(song,it){
+  if(it&&it.tom&&song){const a=keyInfo(it.tom),o=keyInfo(keyName(song,0));if(a&&o){let d=mod(a.pc-o.pc);if(d>6)d-=12;return d}}
+  return (it&&+it.semi)||0;
+}
+const itemTom=(song,it)=>keyName(song,itemSemi(song,it));
+const itemCapo=(song,it)=>it&&it.capo!=null&&it.capo!==''?+it.capo:((song&&song.capo)||0);
+function setItemTom(song,it,semi){it.tom=keyName(song,semi);it.semi=semi}
+/* capo pessoal: cada músico pode tocar com outro capo no próprio aparelho; o tom que soa é o mesmo */
+let capoEu=store.get('capoEu',{});
+const capoKey=(sl,it)=>sl.id+':'+it.sid;
+const capoMine=(sl,it)=>Object.prototype.hasOwnProperty.call(capoEu,capoKey(sl,it))?capoEu[capoKey(sl,it)]:null;
+const playCapo=(sl,song,it)=>{const c=capoMine(sl,it);return c!=null?c:itemCapo(song,it)};
+function setCapoEu(sl,it,c){const k=capoKey(sl,it);if(c==null)delete capoEu[k];else capoEu[k]=+c;store.set('capoEu',capoEu)}
 /* edição direta: administrador, música nova, ou música própria ainda em avaliação; o resto vira sugestão */
 const editsDirect=s=>isAdmin()||!!s.isNew||(s.st==='avaliacao'&&!!PERFIL&&s.by===PERFIL.id);
 const pendingSong=s=>!!s&&s.st==='avaliacao';

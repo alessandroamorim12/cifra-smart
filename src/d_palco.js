@@ -7,7 +7,7 @@ function printSetlist(sl){
   const opts={maxCols:2,minFont:13.4,maxFont:24,allowScroll:false};
   const pages=[];
   for(const {it,s} of items){
-    const sheet=document.createElement('div');sheet.className='sheet';sheet.innerHTML=songHTML(s,it.semi||0,it.capo||0);
+    const sheet=document.createElement('div');sheet.className='sheet';sheet.innerHTML=songHTML(s,itemSemi(s,it),itemCapo(s,it));
     const holder=document.createElement('div');holder.className='pg';holder.appendChild(sheet);root.appendChild(holder);
     const r=fitSheet(sheet,{w:W,h:H},opts);holder.remove();
     pages.push({it,s,html:sheet.innerHTML,r});
@@ -17,10 +17,10 @@ function printSetlist(sl){
   let h='<div class="pg cover"><img class="logo" src="'+IMG.logo+'" alt="Cifra Smart"><h1>'+esc(sl.name)+'</h1><div class="d">'+esc([sl.type,fmtDate(sl.date)].filter(Boolean).join(', '))+'</div><div class="d" style="margin-top:6px">'+items.length+' música'+(items.length===1?'':'s')+'</div><div class="q">“Quem canta reza duas vezes.”<br>Santo Agostinho</div></div>';
   for(let ip=0;ip<idxPages;ip++){
     const chunk=pages.slice(ip*34,(ip+1)*34);
-    h+='<div class="pg idx"><h2>Índice</h2><table>'+chunk.map((p,j)=>{const k=ip*34+j;return'<tr><td class="n">'+(k+1)+'</td><td>'+esc(p.s.t)+(p.it.note?'<br><small style="color:#666">'+esc(p.it.note)+'</small>':'')+'</td><td class="k">'+esc(keyName(p.s,p.it.semi||0))+(p.it.capo?', capo '+p.it.capo:'')+'</td><td class="p">'+p.start+'</td></tr>'}).join('')+'</table><img class="brandp" src="'+IMG.wm+'" alt="Cifra Smart"><div class="pn">'+(2+ip)+'</div></div>';
+    h+='<div class="pg idx"><h2>Índice</h2><table>'+chunk.map((p,j)=>{const k=ip*34+j;return'<tr><td class="n">'+(k+1)+'</td><td>'+esc(p.s.t)+(p.it.note?'<br><small style="color:#666">'+esc(p.it.note)+'</small>':'')+'</td><td class="k">'+esc(itemTom(p.s,p.it))+(itemCapo(p.s,p.it)?', capo '+itemCapo(p.s,p.it):'')+'</td><td class="p">'+p.start+'</td></tr>'}).join('')+'</table><img class="brandp" src="'+IMG.wm+'" alt="Cifra Smart"><div class="pn">'+(2+ip)+'</div></div>';
   }
   pages.forEach((p,k)=>{for(let pg=0;pg<p.r.pages;pg++){
-    h+='<div class="pg"><div class="ph"><h2>'+(k+1)+'. '+esc(p.s.t)+(p.r.pages>1?' <small style="color:#888">('+(pg+1)+'/'+p.r.pages+')</small>':'')+'</h2><span class="kk">'+esc(p.s.a)+'&emsp;Tom '+esc(keyName(p.s,p.it.semi||0))+(p.it.capo?', capo '+p.it.capo:'')+'</span></div>'+
+    h+='<div class="pg"><div class="ph"><h2>'+(k+1)+'. '+esc(p.s.t)+(p.r.pages>1?' <small style="color:#888">('+(pg+1)+'/'+p.r.pages+')</small>':'')+'</h2><span class="kk">'+esc(p.s.a)+'&emsp;Tom '+esc(itemTom(p.s,p.it))+(itemCapo(p.s,p.it)?', capo '+itemCapo(p.s,p.it):'')+'</span></div>'+
       (p.it.note&&pg===0?'<div style="font-size:13px;color:#555;margin:-6px 0 8px">'+esc(p.it.note)+'</div>':'')+
       '<div class="frame" style="width:'+W+'px;height:'+H+'px"><div class="sheet" style="width:'+W+'px;height:'+H+'px;column-count:'+p.r.cols+';font-size:'+p.r.font+'px;overflow:visible;transform:translateX(-'+(pg*(W+GAP))+'px)">'+p.html+'</div></div><img class="brandp" src="'+IMG.wm+'" alt="Cifra Smart"><div class="pn">'+(p.start+pg)+'</div></div>';
   }});
@@ -37,6 +37,7 @@ function viewStage(sid,start){
   let i=Math.min(start,sl.items.length-1),page=0,res=null,locked=false;
   view.innerHTML='<div class="stage" id="stg"><header class="shd" id="shd" aria-live="polite"></header><div class="sheetwrap" id="wrap"><div class="tapl" id="tl"></div><div class="tapr" id="tr"></div><div class="sheet" id="sheet"></div></div>'+
     '<nav class="rail" aria-label="Navegação do palco"><div class="grp"><button id="ex" aria-label="Sair do modo palco">✕</button><button id="lk" class="lock" aria-pressed="false" aria-label="Travar toque na tela">🔓</button></div>'+
+    '<div class="grp tk" id="tkg"><button id="tkb" aria-label="Tom e capo desta música"></button></div>'+
     '<div class="grp zm"><button id="zp" aria-label="Aumentar a cifra">A+</button><span id="zz" role="button" tabindex="0" title="Toque para ajustar à tela"></span><button id="zm" aria-label="Diminuir a cifra">A−</button></div>'+
     '<div class="grp pag"><button id="pu" aria-label="Página acima">▲</button><span id="pp"></span><button id="pd" aria-label="Página abaixo">▼</button></div>'+
     '<div class="grp"><button id="sp" aria-label="Música anterior">⏮</button><span id="pos"></span><button id="sn" aria-label="Próxima música">⏭</button></div></nav></div>';
@@ -45,9 +46,10 @@ function viewStage(sid,start){
     const it=sl.items[i],s=byId.get(it.sid);
     $('#pos').textContent=(i+1)+'/'+sl.items.length;
     const n=sl.items[i+1],ns=n&&byId.get(n.sid);
-    $('#shd').innerHTML='<span class="n">'+(i+1)+'</span><b class="t">'+esc(s?s.t:'Música removida')+'</b>'+(s?'<span class="k">Tom '+esc(keyName(s,it.semi||0))+(it.capo?' · capo '+it.capo:'')+'</span>':'')+(it.note?'<span class="pt">'+esc(it.note)+'</span>':'')+(s&&s.a?'<span class="ar">'+esc(s.a)+'</span>':'');
-    const foot='<div class="blk snext">'+(ns?'Próxima: '+esc(ns.t)+' ('+esc(keyName(ns,n.semi||0))+')':'Última música')+'</div>';
-    sheet.innerHTML=s?songHTML(s,it.semi||0,it.capo||0)+foot:'';
+    $('#shd').innerHTML='<span class="n">'+(i+1)+'</span><b class="t">'+esc(s?s.t:'Música removida')+'</b>'+(s?'<span class="k">Tom '+esc(itemTom(s,it))+(playCapo(sl,s,it)?' · capo '+playCapo(sl,s,it)+(capoMine(sl,it)!=null?' (seu)':''):'')+'</span>':'')+(it.note?'<span class="pt">'+esc(it.note)+'</span>':'')+(s&&s.a?'<span class="ar">'+esc(s.a)+'</span>':'');
+    const foot='<div class="blk snext">'+(ns?'Próxima: '+esc(ns.t)+' ('+esc(itemTom(ns,n))+')':'Última música')+'</div>';
+    sheet.innerHTML=s?songHTML(s,itemSemi(s,it),playCapo(sl,s,it))+foot:'';
+    $('#tkb').innerHTML=s?'<small>Tom'+(canKeys(sl)?'':' 🔒')+'</small><b>'+esc(itemTom(s,it))+'</b><small>'+(playCapo(sl,s,it)?'capo '+playCapo(sl,s,it):'sem capo')+'</small>':'';$('#tkb').disabled=!s;
     $('#sp').disabled=i===0;$('#sn').disabled=i===sl.items.length-1;
     layout();wrap.scrollTop=0;
   };
@@ -73,6 +75,17 @@ function viewStage(sid,start){
   $('#ex').onclick=exit;$('#tl').onclick=()=>{if(!locked)prev()};$('#tr').onclick=()=>{if(!locked)next()};
   $('#lk').onclick=()=>{locked=!locked;$('#stg').classList.toggle('locked',locked);$('#lk').textContent=locked?'🔒':'🔓';$('#lk').setAttribute('aria-pressed',locked);$('#lk').setAttribute('aria-label',locked?'Destravar toque na tela':'Travar toque na tela')};
   $('#zp').onclick=()=>{setZoom(zoomStep+1);page=0;layout()};$('#zm').onclick=()=>{setZoom(zoomStep-1);page=0;layout()};$('#zz').onclick=()=>{setZoom(0);page=0;layout()};
+  /* tom e capo no palco: abre com o cadeado aberto; tom só para quem criou o repertório, capo pessoal para todos */
+  $('#tkb').onclick=()=>{if(locked)return;const it=sl.items[i],s=byId.get(it.sid);if(!s)return;
+    const st={semi:itemSemi(s,it),capo:playCapo(sl,s,it),ctx:{keys:canKeys(sl),name:sl.name,repCapo:itemCapo(s,it),mine:capoMine(sl,it)!=null}};
+    const after=()=>{let ch=false;const keys=canKeys(sl);
+      if(keys&&st.semi!==itemSemi(s,it)){setItemTom(s,it,st.semi);ch=true}
+      if(st.scope==='limpar')setCapoEu(sl,it,null);
+      else if(st.scope==='rep'&&keys){if(st.capo!==itemCapo(s,it)){it.capo=st.capo;ch=true}setCapoEu(sl,it,null)}
+      else if(st.scope){setCapoEu(sl,it,st.capo===itemCapo(s,it)?null:st.capo)}
+      if(ch)saveSets(sl);load()};
+    openModal('<h3>'+esc(s.t)+'</h3><p class="hint">Tom deste repertório: <b>'+esc(itemTom(s,it))+'</b>'+(itemSemi(s,it)?' (no acervo: '+esc(keyName(s,0))+')':'')+'</p><div class="btns"><button class="btn'+(canKeys(sl)?' gold':'')+'" id="tk-t">'+(canKeys(sl)?'Mudar o tom':'Tom travado 🔒')+'</button><button class="btn" id="tk-c">Capo</button></div>',
+      m=>{$('#tk-t',m).onclick=()=>{closeModal();pickKey(s,st,after)};$('#tk-c',m).onclick=()=>{closeModal();pickCapo(s,st,after)}})};
   $('#pu').onclick=prev;$('#pd').onclick=next;$('#sp').onclick=()=>song(-1);$('#sn').onclick=()=>song(1);
   let sx=0,sy=0;wrap.addEventListener('touchstart',e=>{const t0=e.touches[0];sx=t0.clientX;sy=t0.clientY},{passive:true});
   wrap.addEventListener('touchend',e=>{if(locked)return;const t1=e.changedTouches[0];const dx=t1.clientX-sx,dy=t1.clientY-sy;if(Math.abs(dx)>60&&Math.abs(dx)>Math.abs(dy)*1.5){dx<0?next():prev()}},{passive:true});

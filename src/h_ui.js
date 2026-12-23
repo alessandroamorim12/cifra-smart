@@ -105,18 +105,35 @@ async function newPdf(){
   await loadScript('vendor/jspdf.min.js','jspdf','o gerador de PDF');
   const f=await pdfFonts();const doc=new window.jspdf.jsPDF({unit:'pt',format:'a4',compress:true});
   doc.addFileToVFS('atk-r.ttf',f.r);doc.addFont('atk-r.ttf','Atk','normal');doc.addFileToVFS('atk-b.ttf',f.b);doc.addFont('atk-b.ttf','Atk','bold');
-  doc.setFont('Atk','normal');return doc;
+  doc.setFont('Atk','normal');
+  /* a fonte do app precisa estar carregada antes de medir; e o PDF desenha com a mesma fonte em outro programa,
+     então mede quanto ela fica mais larga lá e estreita a área de texto na mesma proporção */
+  try{await Promise.all(['400','700','800'].map(w=>document.fonts.load(w+' 20px "Atkinson Next"')))}catch(e){}
+  pdfRatio=pdfCalib(doc);return doc;
 }
+let pdfRatio=1;
+function pdfCalib(doc){
+  const txt='Senhor, eu quero Te adorar D/F# G7M Am7 C9 Bm7(b5) Ç ã é';let r=1;
+  for(const [w,st] of [['400','normal'],['800','bold']]){
+    const sp=document.createElement('span');sp.style.cssText='position:absolute;left:-9999px;top:0;white-space:pre;font:'+w+' 20px var(--font)';sp.textContent=txt;document.body.appendChild(sp);
+    const bw=sp.getBoundingClientRect().width;sp.remove();doc.setFont('Atk',st);doc.setFontSize(20);const dw=doc.getTextWidth(txt);
+    if(bw>0)r=Math.max(r,dw/bw);
+  }
+  doc.setFont('Atk','normal');return Math.min(1.35,r);
+}
+/* corta um texto com reticências para caber na largura (pontos do PDF) */
+function pdfFit(doc,t,max){t=String(t||'');if(doc.getTextWidth(t)<=max)return t;while(t.length>1&&doc.getTextWidth(t+'…')>max)t=t.slice(0,-1);return t.trimEnd()+'…'}
 const PW=595.28,PH=841.89,PM=36,PCW=PW-2*PM,PCH=PH-2*PM-18;
 const rgb=c=>{const m=String(c).match(/[\d.]+/g)||[0,0,0];return [+m[0],+m[1],+m[2]]};
 /* monta a música fora da tela, com o mesmo motor de ajuste, numa área do tamanho da folha A4 */
 function pdfLayout(song,semi,capo,head){
-  const box=document.createElement('div');box.className='pdfbox';box.style.width=PCW+'px';
+  const BW=Math.floor(PCW/(pdfRatio*1.01));
+  const box=document.createElement('div');box.className='pdfbox';box.style.width=BW+'px';
   box.innerHTML='<div class="pdfh"><div class="pdft">'+esc(head.title)+'</div><div class="pdfs">'+esc(head.sub)+'</div></div><div class="sheet pdfsheet"></div>';
   document.body.appendChild(box);
   const sheet=$('.pdfsheet',box);sheet.innerHTML=songHTML(song,semi,capo);
   const hh=$('.pdfh',box).offsetHeight+10;
-  const res=fitSheet(sheet,{w:PCW,h:PCH-hh},{maxCols:2,minFont:7.5,maxFont:17,allowScroll:false,scrollFont:12});
+  const res=fitSheet(sheet,{w:BW,h:PCH-hh},{maxCols:2,minFont:7.5,maxFont:17,allowScroll:false,scrollFont:12});
   return {box,sheet,res,hh};
 }
 /* desenha no PDF cada palavra na posição em que o navegador a colocou */
@@ -136,7 +153,10 @@ function pdfDraw(doc,L,page){
       const rc=rg.getClientRects()[0];if(!rc||!rc.width)continue;
       if(inSheet&&(rc.left<sx.left-1||rc.right>sx.right+1))continue;
       const t=m[0].replace(/[↻]/g,'');if(!t)continue;
-      doc.text(t,PM+(rc.left-bx.left),PM+(rc.top-bx.top)+rc.height*.78);
+      /* nunca passa da margem: se uma palavra ficar mais larga no PDF que na tela, ela encolhe para caber */
+      const x=PM+(rc.left-bx.left),y=PM+(rc.top-bx.top)+rc.height*.78,tw=doc.getTextWidth(t),room=PW-PM-x;
+      if(room<=2)continue;
+      if(tw>room){doc.setFontSize(fs*room/tw);doc.text(t,x,y);doc.setFontSize(fs)}else doc.text(t,x,y);
     }
   }
 }
@@ -162,22 +182,27 @@ async function setlistPdf(sl){
   const items=sl.items.map(it=>({it,s:byId.get(it.sid)})).filter(x=>x.s);
   if(!items.length)throw new Error('Repertório sem músicas');
   const doc=await newPdf();
-  const Ls=items.map(({it,s},k)=>pdfLayout(s,it.semi||0,it.capo||0,{title:(k+1)+'. '+s.t,sub:subOf(s,it.semi||0,it.capo||0,it.note)}));
+  const Ls=items.map(({it,s},k)=>pdfLayout(s,itemSemi(s,it),itemCapo(s,it),{title:(k+1)+'. '+s.t,sub:subOf(s,itemSemi(s,it),itemCapo(s,it),it.note)}));
   try{
-    /* índice: quantas páginas ele ocupa e onde começa cada música */
-    const perIdx=26,idxPages=Math.max(1,Math.ceil(items.length/perIdx));
+    /* índice: cada linha tem 36 pt; cabem até o rodapé (que fica a 29 pt da borda), na folha A4 */
+    const ROW=36,BOT=PH-PM-12;
+    doc.setFont('Atk','bold');doc.setFontSize(22);const nl=doc.splitTextToSize(sl.name||'Repertório',PCW).slice(0,3);
+    const y1=PM+8+30+(nl.length-1)*26+30,cap1=Math.max(1,Math.floor((BOT-y1)/ROW)),capN=Math.floor((BOT-(PM+8))/ROW);
+    const idxPages=1+Math.ceil(Math.max(0,items.length-cap1)/capN);
     let pg=idxPages+1;const start=Ls.map(L=>{const s=pg;pg+=L.res.pages;return s});
+    let k=0;
     for(let ip=0;ip<idxPages;ip++){
       if(ip)doc.addPage();let y=PM+8;
-      if(!ip){doc.setFont('Atk','bold');doc.setFontSize(22);doc.setTextColor(10,34,68);doc.text(sl.name||'Repertório',PM,y+16);y+=30;
-        doc.setFont('Atk','normal');doc.setFontSize(11);doc.setTextColor(86,104,124);doc.text([fmtDate(sl.date),sl.type,items.length+' músicas'].filter(Boolean).join('  |  '),PM,y+6);y+=30}
-      for(let k=ip*perIdx;k<Math.min(items.length,(ip+1)*perIdx);k++){
+      if(!ip){doc.setFont('Atk','bold');doc.setFontSize(22);doc.setTextColor(10,34,68);
+        nl.forEach((l,j)=>doc.text(l,PM,y+16+j*26));y+=30+(nl.length-1)*26;
+        doc.setFont('Atk','normal');doc.setFontSize(11);doc.setTextColor(86,104,124);doc.text(pdfFit(doc,[fmtDate(sl.date),sl.type,items.length+' músicas'].filter(Boolean).join('  |  '),PCW),PM,y+6);y+=30}
+      for(const end=Math.min(items.length,k+(ip?capN:cap1));k<end;k++){
         const {it,s}=items[k];
-        doc.setFont('Atk','bold');doc.setFontSize(12.5);doc.setTextColor(10,34,68);doc.text((k+1)+'.  '+s.t,PM,y+12,{maxWidth:PCW-60});
+        doc.setFont('Atk','bold');doc.setFontSize(12.5);doc.setTextColor(10,34,68);doc.text(pdfFit(doc,(k+1)+'.  '+s.t,PCW-44),PM,y+12);
         doc.setFont('Atk','normal');doc.setTextColor(10,118,172);doc.text(String(start[k]),PW-PM,y+12,{align:'right'});
-        doc.setFontSize(9.5);doc.setTextColor(86,104,124);doc.text([it.note,'Tom '+keyName(s,it.semi||0),it.capo?'capo '+it.capo:'',s.a].filter(Boolean).join('  |  '),PM+18,y+25);
+        doc.setFontSize(9.5);doc.setTextColor(86,104,124);doc.text(pdfFit(doc,['Tom '+itemTom(s,it)+(itemCapo(s,it)?', capo '+itemCapo(s,it):''),it.note,s.a].filter(Boolean).join('  |  '),PCW-18-44),PM+18,y+25);
         doc.setDrawColor(222,230,238);doc.line(PM,y+31,PW-PM,y+31);
-        doc.link(PM,y,PCW,30,{pageNumber:start[k]});y+=36;
+        doc.link(PM,y,PCW,30,{pageNumber:start[k]});y+=ROW;
       }
     }
     Ls.forEach(L=>{for(let p=0;p<L.res.pages;p++){doc.addPage();pdfDraw(doc,L,p)}});

@@ -12,7 +12,7 @@ const EV={
   musica_incluida:['Incluiu música','musica'],musica_editada:['Editou música','musica'],musica_validada:['Validou música','musica'],
   musica_recusada:['Recusou música','musica'],musica_excluida:['Excluiu música','musica'],musica_restaurada:['Restaurou música','musica'],musica_apagada:['Apagou música','musica'],
   sugestao_enviada:['Sugeriu correção','musica'],sugestao_aplicada:['Aplicou sugestão','musica'],sugestao_descartada:['Descartou sugestão','musica'],sugestao_cancelada:['Cancelou a própria sugestão','musica'],
-  repertorio_criado:['Criou repertório','repertorio'],repertorio_alterado:['Alterou repertório','repertorio'],repertorio_renomeado:['Renomeou repertório','repertorio'],
+  repertorio_criado:['Criou repertório','repertorio'],repertorio_alterado:['Alterou repertório','repertorio'],tom_repertorio_alterado:['Mudou o tom no repertório','repertorio'],tons_repertorio_bloqueados:['Tentou mudar tom travado','repertorio'],repertorio_renomeado:['Renomeou repertório','repertorio'],
   repertorio_excluido:['Excluiu repertório','repertorio'],repertorio_recebido:['Entrou num repertório pelo link','repertorio'],repertorio_saiu:['Saiu de um repertório','repertorio'],
   participante_removido:['Removeu participante','repertorio'],compartilhamento_encerrado:['Parou de compartilhar','repertorio'],
   audio_enviado:['Enviou áudio','musica'],audio_apagado:['Apagou áudio','musica'],rotulo_criado:['Criou rótulo','rotulo'],rotulo_apagado:['Apagou rótulo','rotulo'],
@@ -21,7 +21,7 @@ const EV={
 const EV_GRUPOS=[['','Todas as ações'],['acesso','Contas e acessos',['conta_criada','login','logout']],['perfil','Perfis e bloqueios',['perfil_alterado','usuario_bloqueado','usuario_reativado']],
   ['musica','Músicas',['compositores_buscados','compositores_importados','musica_incluida','musica_editada','musica_excluida','musica_restaurada','musica_apagada','audio_enviado','audio_apagado','rotulo_criado','rotulo_apagado']],
   ['aval','Validações e sugestões',['musica_validada','musica_recusada','sugestao_enviada','sugestao_aplicada','sugestao_descartada','sugestao_cancelada']],
-  ['rep','Repertórios',['repertorio_criado','repertorio_alterado','repertorio_renomeado','repertorio_excluido','repertorio_recebido','repertorio_saiu','participante_removido','compartilhamento_encerrado']]];
+  ['rep','Repertórios',['repertorio_criado','repertorio_alterado','tom_repertorio_alterado','tons_repertorio_bloqueados','repertorio_renomeado','repertorio_excluido','repertorio_recebido','repertorio_saiu','participante_removido','compartilhamento_encerrado']]];
 const evState={periodo:'7',grupo:'',usuario:'',q:''};
 function evDetail(e){
   const d=e.detalhes||{},P=x=>PAPEL[x]||x;const out=[];
@@ -32,6 +32,8 @@ function evDetail(e){
   if(d.titulo_antes)out.push('antes: “'+d.titulo_antes+'”');
   if(d.nome_antes)out.push('antes: “'+d.nome_antes+'”');
   if(d.musicas!=null&&/^repertorio_(alterado|criado)$/.test(e.acao))out.push(d.musicas+' música'+(d.musicas==1?'':'s')+(d.alteracoes>1?', '+d.alteracoes+' alterações seguidas':''));
+  if(e.acao==='tom_repertorio_alterado'&&d.mudancas)out.push(d.mudancas.map(m=>m.musica+': '+(m.tom_antes||'?')+(m.capo_antes?' capo '+m.capo_antes:'')+' → '+(m.tom_depois||'?')+(m.capo_depois?' capo '+m.capo_depois:'')).join('; '));
+  if(e.acao==='tons_repertorio_bloqueados'&&d.musicas_mantidas)out.push(d.musicas_mantidas+' tom(ns) mantido(s): só quem criou o repertório muda');
   if(d.autor)out.push('sugestão de '+d.autor);
   if(d.enviada_por)out.push('enviada por '+d.enviada_por);
   if(d.rotulos_apagados&&d.rotulos_apagados.length)out.push('rótulos apagados: '+d.rotulos_apagados.join(', '));
