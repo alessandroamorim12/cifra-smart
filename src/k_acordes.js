@@ -1,46 +1,167 @@
-/* ====================== desenho dos acordes (violão) ====================== */
-/* cordas: E A D G B e (grave → aguda); -1 = não tocar, 0 = solta */
+/* ====================== desenho dos acordes (violão) ======================
+   A forma mostrada é a mais usada no violão: a aberta quando existe a usual; senão, a pestana mais baixa
+   no braço (forma de E na 6ª corda ou de A na 5ª), como o F na 1ª casa, o Bb na 1ª, o B na 2ª e o C#m na 4ª.
+   Acordes raros saem do banco aberto chords-db (MIT), escolhendo a forma mais tocável.
+   Cordas: E A D G B e (grave → aguda); "x" = não tocar, 0 = solta. */
 const OPEN_SHAPES={
-  'C':[-1,3,2,0,1,0],'C7':[-1,3,2,3,1,0],'Cmaj7':[-1,3,2,0,0,0],'Cadd9':[-1,3,2,0,3,0],'C/E':[0,3,2,0,1,0],'C/G':[3,3,2,0,1,0],
-  'D':[-1,-1,0,2,3,2],'Dm':[-1,-1,0,2,3,1],'D7':[-1,-1,0,2,1,2],'Dm7':[-1,-1,0,2,1,1],'Dmaj7':[-1,-1,0,2,2,2],'Dsus4':[-1,-1,0,2,3,3],'Dsus2':[-1,-1,0,2,3,0],'D/F#':[2,-1,0,2,3,2],'D/A':[-1,0,0,2,3,2],
-  'E':[0,2,2,1,0,0],'Em':[0,2,2,0,0,0],'E7':[0,2,0,1,0,0],'Em7':[0,2,0,0,0,0],'Esus4':[0,2,2,2,0,0],'Emaj7':[0,2,1,1,0,0],'Em/D':[-1,-1,0,0,0,0],
-  'F':[1,3,3,2,1,1],'Fmaj7':[-1,-1,3,2,1,0],'F/C':[-1,3,3,2,1,1],
-  'G':[3,2,0,0,0,3],'G7':[3,2,0,0,0,1],'Gmaj7':[3,2,0,0,0,2],'G/B':[-1,2,0,0,0,3],'G/D':[-1,-1,0,0,0,3],'Gsus4':[3,3,0,0,1,3],'Gadd9':[3,0,0,2,0,3],
-  'A':[-1,0,2,2,2,0],'Am':[-1,0,2,2,1,0],'A7':[-1,0,2,0,2,0],'Am7':[-1,0,2,0,1,0],'Amaj7':[-1,0,2,1,2,0],'Asus4':[-1,0,2,2,3,0],'Asus2':[-1,0,2,2,0,0],'A/C#':[-1,4,2,2,2,0],'Am/G':[3,0,2,2,1,0],'A/E':[0,0,2,2,2,0],
-  'B7':[-1,2,1,2,0,2],'Bm':[-1,2,4,4,3,2],'Bm7':[-1,2,0,2,0,2]
+  /* maiores, menores e com sétima */
+  'C':'x32010','D':'xx0232','E':'022100','G':'320003','A':'x02220',
+  'Dm':'xx0231','Em':'022000','Am':'x02210',
+  'C7':'x32310','D7':'xx0212','E7':'020100','G7':'320001','A7':'x02020','B7':'x21202',
+  'Dm7':'xx0211','Em7':'022030','Am7':'x02010',
+  'Cmaj7':'x32000','Dmaj7':'xx0222','Emaj7':'021100','Fmaj7':'xx3210','Gmaj7':'320002','Amaj7':'x02120',
+  /* 9 (como se escreve no Brasil: acorde com a nona), 2, 4 e 7(4) */
+  'Cadd9':'x32030','Dadd9':'xx0230','Eadd9':'024100','Gadd9':'320203','Aadd9':'x02420','Fadd9':'xx3213',
+  'Csus2':'x30033','Dsus2':'xx0230','Esus2':'024400','Gsus2':'300033','Asus2':'x02200',
+  'Csus4':'x33011','Dsus4':'xx0233','Esus4':'022200','Gsus4':'330013','Asus4':'x02230',
+  'C7sus4':'x33311','D7sus4':'xx0213','E7sus4':'020200','G7sus4':'330011','A7sus4':'x02030','B7sus4':'x22200',
+  /* sextas, 7(9), m7(9), menor com nona */
+  'C6':'x32210','D6':'xx0202','E6':'022120','G6':'320000','A6':'x02222','Am6':'x02212','Dm6':'xx0201','Em6':'022020',
+  'E9':'020102','A9':'x02423','G9':'320201','D9':'xx0210','Em9':'022032','Am9':'x02013','Dm9':'xx0210',
+  'Emadd9':'024000','Amadd9':'x02413','Dmadd9':'xx0230',
+  'Edim7':'012020','Ddim7':'xx0101','Adim7':'x01212','Am7b5':'x0101x','Dm7b5':'xx0111','Em7b5':'012030',
+  'E5':'022xxx','A5':'x022xx','D5':'xx023x','Caug':'x3211x','Eaug':'032110','Gaug':'32100x','Aaug':'x03221','Daug':'xx0332',
+  /* com baixo trocado mais comuns */
+  'C/E':'032010','C/G':'332010','C/B':'x22010','C/D':'xx0010','D/F#':'2x0232','D/A':'x00232','D/C':'x30232','D/E':'0x0232',
+  'G/B':'x20003','G/D':'xx0003','G/F#':'2x0003','G/A':'x00003','G/E':'020003','A/C#':'x4222x','A/E':'002220','A/G':'3x2220',
+  'A/B':'x22220','Am/G':'3x2210','Am/C':'x32210','Am/E':'002210','Am/F#':'2x2210','Em/D':'xx0000','Em/B':'x22000','Em/G':'322000',
+  'Em/C#':'x42000','E/G#':'4x2100','E/B':'x22100','E/D':'xx0100','F/A':'x03211','F/C':'x33211','F/G':'3x3211','Dm/F':'1x0231',
+  'Dm/C':'x30231','Bm/A':'x00432','Bm/F#':'2x4432','F#m/E':'0x4222','C#m/B':'x2x654','Gadd9/B':'x20203','Cadd9/E':'032030',
+  'Dadd9/F#':'2x0230','Aadd9/C#':'x42200','Eadd9/G#':'4x2100','Am7/G':'3x2010','D7/F#':'2x0212','G7/B':'x20001','C7/E':'032310',
+  'Dsus4/F#':'2x0233','Asus4/C#':'x4223x','B/D#':'x6444x','G/F':'1x0003','D9/F#':'2x0230','E/F#':'2x2100','A/F#':'2x2220','C/A':'x02010','D/B':'x20232','Bm/G':'3x4432','E9/G#':'4x2102','A9/C#':'x4x220','C9/E':'032030','Em7/D':'xx0030','B7/D#':'x6x454'
 };
-/* formas móveis: E (fundamental na 6ª corda) e A (fundamental na 5ª) */
+/* moldes móveis: deslocamento de cada corda em relação à casa da tônica (null = não tocar) */
+const X=null;
 const MOVE={
-  E:{M:[0,2,2,1,0,0],m:[0,2,2,0,0,0],'7':[0,2,0,1,0,0],m7:[0,2,0,0,0,0],maj7:[0,2,1,1,0,0],sus4:[0,2,2,2,0,0],'5':[0,2,2,-1,-1,-1],'6':[0,2,2,1,2,0]},
-  A:{M:[-1,0,2,2,2,0],m:[-1,0,2,2,1,0],'7':[-1,0,2,0,2,0],m7:[-1,0,2,0,1,0],maj7:[-1,0,2,1,2,0],sus4:[-1,0,2,2,3,0],sus2:[-1,0,2,2,0,0],add9:[-1,0,2,2,0,0],dim:[-1,0,1,2,1,-1],m7b5:[-1,0,1,0,1,-1],'5':[-1,0,2,2,-1,-1],'6':[-1,0,2,2,2,2]}
+  E:{M:[0,2,2,1,0,0],m:[0,2,2,0,0,0],'7':[0,2,0,1,0,0],m7:[0,2,0,0,0,0],maj7:[0,X,1,1,0,X],sus4:[0,2,2,2,0,0],'7sus4':[0,2,0,2,0,0],
+     '6':[0,2,2,1,2,0],m6:[0,2,2,0,2,0],dim7:[0,X,-1,0,-1,X],m7b5:[0,X,0,0,-1,X],'5':[0,2,2,X,X,X],aug:[0,X,2,1,1,X],
+     '9':[0,X,0,1,0,2],m9:[0,X,0,0,0,2],sus2:[0,2,4,X,X,X],mmaj7:[0,2,1,0,0,0]},
+  A:{M:[X,0,2,2,2,0],m:[X,0,2,2,1,0],'7':[X,0,2,0,2,0],m7:[X,0,2,0,1,0],maj7:[X,0,2,1,2,0],sus4:[X,0,2,2,3,0],sus2:[X,0,2,2,0,0],
+     add9:[X,0,2,2,0,0],'7sus4':[X,0,2,0,3,0],'6':[X,0,2,2,2,2],m6:[X,0,2,-1,1,0],dim7:[X,0,1,-1,1,X],m7b5:[X,0,1,0,1,X],
+     '9':[X,0,-1,0,0,X],m9:[X,0,-2,0,0,X],'69':[X,0,-1,-1,0,0],aug:[X,0,-1,-2,-2,X],'5':[X,0,2,2,X,X],madd9:[X,0,2,4,1,X],mmaj7:[X,0,2,1,1,0]},
+  D:{add9:[X,X,0,-1,-2,0],sus2:[X,X,0,2,3,0]}
 };
-const SHARPN=['C','C#','D','D#','E','F','F#','G','G#','A','A#','B'];
+const CDB={"6":"x32210 x4332x xx0202 xx1313:1 022120 1x3231:1 2x4342:2 320000 4x354x x02222:2 x13333:3 x2110x","9":"8a878a:8 443444:4 554555:5 xx1021 020102 131213:1 242324:2 300001 464546:4 542000 x10111 x21222:2","11":"x32311:1 x43004 xx0012 x65644:4 000100 111211:1 212100 320011:1 444544:4 x00020 x11131:1 x21200","13":"x32355:5 x43302 xx0412 x65688:8 020120 131231:1 221300 302001 413112:1 544030 x10133:3 x21244:4","69":"x30055 x41321:1 x54200 xx1011 022122:2 100011 211122:1 300000 433344:3 x04422:2 x10011 x21122:1","7b9":"x32323:2 x43434:3 xx0542 xx1020 020101 131212:1 212020 320131:1 xx6575:5 x02323:2 x10101 x21212:1","mmaj7":"x3100x x4211x:1 x53220:2 xx1332 021000 132111:1 243222:2 310032 465444:4 x02110 x13221:1 x20302","m11":"x31331:1 x42422:2 xx0011:1 xx1122:1 000002 111113:1 202100 333335:3 424322:2 x00010 646544:4 x20220","maj9":"x30000 x41111:1 x52222:2 x63333:3 021102 102010 213121:1 300002 435343:3 x02424:2 633335:3 76867x:6","aug7":"x36354:3 x43201 xx0312 xx1423 030110 10122x xx4756 321001 4x4550 x03021 x14132:1 x21203","7b5":"x3435x:3 x43001 xx0112:1 xx1223 010130 101201 xx4556 3x342x 4x453x x01223 x1213x:1 x21201","madd9":"x31033 x4214x x53230 x6436x xx3113:1 xx3113:1 244224:2 310233:3 466446:4 x02410 64x56x 75067x","m9":"x31333:3 x42444:4 x53555:5 x64666:6 020002 131113:1 202120 300331 411102:1 x02413 64x564:4 x20222","aug":"x3211x:1 x44422:2 xx0332 x6544x:4 032110 xx3221 xx4332 32100x 43211x:1 x03221 x1433x x2100x","m6":"x31213:1 x42324:2 xx0201 x64546:4 022020 xx3534:3 2x1222:2 355353:3 466464:4 x02212 x13x23 799797:7","dim7":"x34242:2 x45353:3 xx0101 xx1212 012020 1x0101 234242:2 345353:3 4x3434:3 x01212 x12020 x23131:1","m7b5":"x3434x x4545x xx0111:1 xx1222:2 012333:3 xx3444:4 202210 3x332x 4x443x x0101x x1212x x2323x","sus2":"x30013 96689x:6 xx0230 111341:1 079977:7 133x13:1 2xx122 300033 466x46:4 x02200 63356x:3 224422:2","add9":"x32030 x43141:1 x54252:2 x65363:3 022102 xx3213 xx4324 300203 xx6546 x02420 x10311 x21x22"};
+const CDB_ROOT=[0,1,2,3,4,5,6,7,8,9,10,11];
+const SHARPN=['C','C#','D','D#','E','F','F#','G','G#','A','A#','B'],FLATN=['C','Db','D','Eb','E','F','Gb','G','Ab','A','Bb','B'];
+const OPEN_PC=[4,9,2,7,11,4];
+/* lê o sufixo do jeito que as cifras brasileiras escrevem: 9 = com nona, 7M/7+ = sétima maior, 4 = suspenso, º = diminuto */
 function chordQuality(suf){
-  const s=String(suf||'').replace(/[()]/g,'');
-  if(/^m7b5|ø/.test(s))return'm7b5';
-  if(/^(dim|º|°)/.test(s))return'dim';
-  if(/^m(?!aj)/.test(s)){if(/7/.test(s)&&!/7M|maj7/.test(s))return'm7';return'm'}
-  if(/7M|maj7|7\+/.test(s))return'maj7';
-  if(/^7?sus4|^4|^7\(?4/.test(s))return/7/.test(s)?'7':'sus4';
-  if(/^(sus2|2)$/.test(s))return'sus2';
-  if(/^(add9|9|2)/.test(s))return'add9';
-  if(/^7/.test(s))return'7';
-  if(/^5$/.test(s))return'5';
-  if(/^6/.test(s))return'6';
+  let s=String(suf||'').replace(/[()\s,]/g,'');
+  if(/^(ø|m7b5|m75-|m7-5|m5-7|m7\/5-|m7\/b5)/i.test(s))return'm7b5';
+  if(/^(º|°|dim|o$|o7)/.test(s))return'dim7';
+  const minor=/^m(?!aj)/.test(s);if(minor)s=s.slice(1);
+  const maj7=/^(7M|7\+|M7|maj7|Maj7|7maj)/.test(s)||/7M|maj7/.test(s);
+  const has=re=>re.test(s);
+  if(minor){
+    if(maj7||/^\+7|^7\+/.test(s))return'mmaj7';
+    if(has(/7/)&&has(/11/))return'm11';
+    if(has(/7/)&&has(/9/))return'm9';
+    if(has(/^7/))return has(/4/)?'7sus4':'m7';
+    if(has(/^6/))return'm6';
+    if(has(/^(9|add9|2)/))return'madd9';
+    if(has(/^4/))return'sus4';
+    return'm';
+  }
+  if(maj7)return has(/9/)?'maj9':'maj7';
+  if(has(/^(7|4\/7|47|sus4\/7|sus7)/)||(has(/7/)&&has(/^(4|sus)/))){
+    if(has(/4|sus/))return'7sus4';
+    if(has(/b9|9-/))return'7b9';if(has(/13/))return'13';if(has(/11/))return'11';if(has(/9/))return'9';
+    if(has(/5\+|#5|aug/))return'aug7';if(has(/b5|5-/))return'7b5';
+    return'7';
+  }
+  if(has(/^6/))return has(/9/)?'69':'6';
+  if(has(/^(4|sus4|sus$)/))return'sus4';
+  if(has(/^(2|sus2|sus9)/))return'sus2';
+  if(has(/^(9|add9|add2)/))return'add9';
+  if(has(/^11/))return'11';if(has(/^13/))return'13';
+  if(has(/^(\+|aug|5\+)/))return'aug';
+  if(has(/^5/))return has(/9/)?'sus2':'5';
   return'M';
 }
-function chordShape(sym){
-  const m=/^\(?([A-G][#b]?)(.*?)(?:\/([A-G][#b]?))?\)?$/.exec(String(sym).trim());if(!m)return null;
-  const pc=PC[m[1]];if(pc==null)return null;const q=chordQuality(m[2]);
-  const root=SHARPN[pc],bass=m[3]?SHARPN[PC[m[3]]]:'';
-  const qn={M:'',m:'m','7':'7',m7:'m7',maj7:'maj7',sus4:'sus4',sus2:'sus2',add9:'add9',dim:'dim',m7b5:'m7b5','5':'5','6':'6'}[q];
-  if(bass&&OPEN_SHAPES[root+qn+'/'+bass])return{frets:OPEN_SHAPES[root+qn+'/'+bass],base:1};
-  if(OPEN_SHAPES[root+qn])return{frets:OPEN_SHAPES[root+qn],base:1};
-  if(!qn&&q!=='M'&&OPEN_SHAPES[root])return{frets:OPEN_SHAPES[root],base:1};
+const QN={M:'',m:'m'};
+const parseShape=str=>{const [f,b]=String(str).split(':');return{frets:[...f].map(c=>c==='x'?-1:parseInt(c,36)),barre:b?+b:0}};
+function openLookup(root,q,bass){
+  const qn=q==='M'?'':q==='m'?'m':q;const names=[SHARPN[root],FLATN[root]];const bn=bass==null?null:[SHARPN[bass],FLATN[bass]];
+  for(const r of names){const base=r+qn;if(bn){for(const b of bn){if(OPEN_SHAPES[base+'/'+b])return parseShape(OPEN_SHAPES[base+'/'+b])}}else if(OPEN_SHAPES[base])return parseShape(OPEN_SHAPES[base])}
+  return null;
+}
+function movable(root,q){
   const opts=[];
-  for(const [str,open] of [['E',4],['A',9]]){const t=MOVE[str][q]||MOVE[str][q==='add9'||q==='sus2'?'M':q==='dim'||q==='m7b5'?'m':'M'];if(!t)continue;const f=mod(pc-open);opts.push({f,frets:t.map(x=>x<0?-1:x+f),barre:f>0?f:0})}
-  if(!opts.length)return null;opts.sort((a,b)=>a.f-b.f);const o=opts[0];
-  return{frets:o.frets,barre:o.barre};
+  for(const [str,si] of [['E',0],['A',1],['D',2]]){const t=MOVE[str][q];if(!t)continue;let r=mod(root-OPEN_PC[si]);
+    const vals=t.filter(v=>v!=null);const lo=Math.min(...vals);if(r+lo<1&&r!==0)r+=12;if(r+lo<0)r+=12;
+    const frets=t.map(v=>v==null?-1:v+r);const fr=frets.filter(v=>v>0);const span=fr.length?Math.max(...fr)-Math.min(...fr):0;
+    if(r>12||span>4)continue;
+    opts.push({frets,barre:r>0&&t.filter(v=>v===0).length>1?r:0,r,si});}
+  if(!opts.length)return null;opts.sort((a,b)=>a.r-b.r||b.si-a.si);return opts[0];
+}
+function fromDB(root,q){const row=CDB[q];if(!row)return null;const c=row.split(' ')[root];return c?parseShape(c):null}
+/* baixo trocado sem forma pronta: põe o baixo na 6ª ou 5ª corda, perto da forma, e abafa as cordas mais graves */
+function withBass(sh,bass){
+  const f=sh.frets.slice();const fr=f.filter(v=>v>0);const lo=fr.length?Math.min(...fr):0,hi=fr.length?Math.max(...fr):0;
+  for(const si of [0,1]){
+    for(let x=0;x<=Math.max(hi,4);x++){if(mod(OPEN_PC[si]+x)!==bass)continue;
+      const nf=f.slice();nf[si]=x;for(let k=0;k<si;k++)nf[k]=-1;
+      const all=nf.filter(v=>v>0);if(all.length&&Math.max(...all)-Math.min(...all)>3)continue;
+      if(si===1&&nf[0]>=0)nf[0]=-1;
+      return{frets:nf,barre:sh.barre&&nf.filter(v=>v===sh.barre).length>1?sh.barre:0};}
+  }
+  return sh;
+}
+/* notas que cada tipo de acorde aceita (intervalos a partir da tônica) e a terça que ele precisa ter */
+const ALLOW={M:[0,4,7],m:[0,3,7],'7':[0,4,7,10],m7:[0,3,7,10],maj7:[0,4,7,11],sus4:[0,5,7],sus2:[0,2,7],add9:[0,2,4,7],'7sus4':[0,5,7,10,2],'6':[0,4,7,9],m6:[0,3,7,9],dim7:[0,3,6,9],m7b5:[0,3,6,10],'9':[0,4,7,10,2],m9:[0,3,7,10,2],'69':[0,4,7,9,2],aug:[0,4,8],'5':[0,7],madd9:[0,2,3,7,10],'11':[0,4,7,10,2,5],'13':[0,4,7,10,2,9],'7b9':[0,4,7,10,1],mmaj7:[0,3,7,11],m11:[0,3,7,10,2,5],maj9:[0,4,7,11,2],aug7:[0,4,8,10],'7b5':[0,4,6,10]};
+const THIRD={M:4,m:3,'7':4,m7:3,maj7:4,'6':4,m6:3,dim7:3,m7b5:3,'9':4,m9:3,'69':4,aug:4,madd9:3,mmaj7:3,maj9:4,aug7:4,'7b5':4,'7b9':4,'13':4,m11:3};
+const OPEN_MIDI=[40,45,50,55,59,64];
+/* pestana: a menor casa repetida, com todas as cordas a partir dela tocadas e sem casa mais baixa */
+function withBarre(sh){
+  if(!sh)return sh;if(sh.barre)return sh;const f=sh.frets;const fr=f.filter(v=>v>0);if(!fr.length)return sh;const mn=Math.min(...fr);
+  const idx=f.map((v,i)=>v===mn?i:-1).filter(i=>i>=0);
+  /* pestana de verdade: 3 cordas ou mais na mesma casa, ou as duas mais agudas juntas (Dm7, F/A) */
+  if(idx.length<2||(idx.length===2&&!(idx[0]===4&&idx[1]===5)))return sh;
+  for(let i=idx[0];i<6;i++)if(f[i]<mn)return sh;
+  return{frets:f,barre:mn};
+}
+function fingers(sh){const f=sh.frets;const fr=f.filter(v=>v>0);return fr.length-(sh.barre?Math.max(0,f.filter(v=>v===sh.barre).length-1):0)}
+/* confere o desenho: só notas do acorde, tônica e terça presentes, baixo certo, mão que alcança */
+function shapeOk(sh,root,q,bass,curada){
+  if(!sh)return false;const f=sh.frets;const pl=f.map((v,i)=>v<0?null:OPEN_MIDI[i]+v);const ps=pl.filter(v=>v!=null);if(ps.length<3)return false;
+  const iv=ps.map(v=>mod(v-root));const allow=new Set(ALLOW[q]||[0,4,7]);if(bass!=null)allow.add(mod(bass-root));
+  if(iv.some(v=>!allow.has(v)))return false;
+  if(!iv.includes(0))return false;
+  if(THIRD[q]!=null&&!iv.includes(THIRD[q]))return false;
+  if(mod(Math.min(...ps))!==(bass!=null?bass:root))return false;
+  const fr=f.filter(v=>v>0);if(fr.length&&Math.max(...fr)-Math.min(...fr)>3)return false;
+  /* corda abafada no meio só nas formas consagradas da tabela (D/F# = 2x0232) */
+  if(!curada){const first=f.findIndex(v=>v>=0);for(let i=first;i<6;i++)if(f[i]<0&&f.slice(i).some(v=>v>=0))return false}
+  return fingers(withBarre(sh))<=4;
+}
+/* procura a digitação mais tocável nas primeiras casas quando não há forma pronta */
+function searchShape(root,q,bass){
+  const allow=new Set(ALLOW[q]||[0,4,7]);if(bass!=null)allow.add(mod(bass-root));let best=null,bs=-1e9;
+  for(let p=0;p<=9;p++){
+    const opts=OPEN_MIDI.map(o=>{const a=[-1];if(allow.has(mod(o-root)))a.push(0);for(let x=Math.max(1,p);x<=p+3;x++)if(allow.has(mod(o+x-root)))a.push(x);return a});
+    const f=[0,0,0,0,0,0];
+    const rec=i=>{if(i===6){const sh={frets:f.slice()};if(!shapeOk(sh,root,q,bass))return;const fr=f.filter(v=>v>0);
+        const sc=f.filter(v=>v>=0).length*5+f.filter(v=>v===0).length*2-(fr.length?Math.min(...fr):0)*3-fingers(withBarre(sh))*2-(fr.length?Math.max(...fr)-Math.min(...fr):0);
+        if(sc>bs){bs=sc;best=sh}return}
+      for(const v of opts[i]){f[i]=v;rec(i+1)}};
+    rec(0);
+    if(best&&p>=2)break;
+  }
+  return best;
+}
+const shapeCache=new Map();
+function chordShape(sym){
+  if(shapeCache.has(sym))return shapeCache.get(sym);
+  const m=/^\(?([A-G][#b]?)(.*?)(?:\/([A-G][#b]?))?\)?$/.exec(String(sym).trim());if(!m)return null;
+  const root=PC[m[1]];if(root==null)return null;const q=chordQuality(m[2]);let bass=m[3]!=null?PC[m[3]]:null;if(bass===root)bass=null;
+  let sh,cur=false;
+  if(bass!=null){
+    sh=openLookup(root,q,bass);cur=!!sh;
+    if(!sh){const b=openLookup(root,q,null)||movable(root,q)||fromDB(root,q);sh=b?withBass(b,bass):null}
+  }else{sh=openLookup(root,q,null);cur=!!sh;if(!sh)sh=movable(root,q)||fromDB(root,q)}
+  if(!shapeOk(sh,root,q,bass,cur)){const s2=searchShape(root,q,bass);if(s2)sh=s2}
+  sh=sh?withBarre(sh):null;shapeCache.set(sym,sh);return sh;
 }
 function chordSVG(name,shape){
   const fr=shape.frets,played=fr.filter(x=>x>0);const max=played.length?Math.max(...played):0,min=played.length?Math.min(...played):0;
