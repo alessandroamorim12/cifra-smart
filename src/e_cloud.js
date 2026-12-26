@@ -288,6 +288,7 @@ function showGate(mode,info){
   };
 }
 function enterApp(){
+  if(recovering){showGate('nova');return} /* link de recuperação: a tela de nova senha não pode ser coberta pelo app */
   $('#gate').hidden=true;$('#app').hidden=false;paintAccount();setOffline();route();
 }
 let recovering=false;
@@ -295,6 +296,7 @@ async function start(){
   if(recovering){showGate('nova');return}
   try{if(sessionStorage.getItem('cs.saiu')){sessionStorage.removeItem('cs.saiu');setTimeout(()=>toast('Você saiu. Continua podendo consultar as músicas.'),400)}}catch(e){}
   let sess=null;try{sess=await be.session()}catch(e){}
+  if(recovering){showGate('nova');return}
   if(!sess){PERFIL=null;store.del('perfil');enterApp();await syncAll();return}
   if(navigator.onLine){try{const p=await be.perfil();if(p){PERFIL=p;store.set('perfil',p)}}catch(e){}}
   if(PERFIL&&PERFIL.status==='sem-perfil'){try{const p=await be.entrar(store.get('nome','')||'');if(p&&p.id){PERFIL=p;store.set('perfil',p)}}catch(e){}}
