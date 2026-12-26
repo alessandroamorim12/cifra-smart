@@ -5,6 +5,7 @@ const IC=(()=>{
     copy:'<rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/>',
     file:'<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/>',
     trash:'<path d="M4 7h16"/><path d="M10 11v6M14 11v6"/><path d="M6 7l1 13h10l1-13"/><path d="M9 7V4h6v3"/>',
+    mail:'<rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3.5 7 8.5 6 8.5-6"/>',
     share:'<circle cx="18" cy="5" r="2.5"/><circle cx="6" cy="12" r="2.5"/><circle cx="18" cy="19" r="2.5"/><path d="m8.2 10.8 7.6-4.4M8.2 13.2l7.6 4.4"/>',
     link:'<path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1"/><path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/>',
     pdf:'<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/><path d="M8.5 13h7M8.5 16.5h5"/>',
@@ -57,9 +58,11 @@ function viewHome(){
       tile('#/r','list','Repertórios',nR+' montados')+
       tile('#/afinador','fork','Afinador','violão, guitarra e baixo')+
       (canEdit()?tile('#/enviar','up','Enviar músicas','PDF, Word ou link','wide'):'')+
-      tile('#/sugestoes','forum','Sugestões','ideias para o app','wide sug')+
+      tile('#/sugestoes','forum','Sugestões','ideias para o app','sug')+
+      tile('#/compartilhar','share','Compartilhar o app','enviar o link a alguém','shr')+
       (nOff?tile('#/offline','cloud','Off-line',nOff+' repertório'+(nOff>1?'s':'')+' baixado'+(nOff>1?'s':''),'wide'):'')+
     '</nav></div>';
+  {const sh=$('.tile.shr');if(sh)sh.onclick=e=>{e.preventDefault();shareApp()}}
   $('.h-search').onsubmit=e=>{e.preventDefault();libState.q=$('#hq').value.trim();location.hash='#/biblioteca'};
   /* resultados enquanto digita */
   const res=$('#hres');
@@ -256,6 +259,25 @@ function shareSong(song,st){
     $('#sh-link',m).onclick=async()=>{const url=songUrl(song);if(can){try{await navigator.share({title:song.t,text:song.t+(song.a?' ('+song.a+')':'')+' no Cifra Smart',url})}catch(e){}}else{await copyText(url);toast('Link copiado')}};
     $('#sh-pdf',m).onclick=()=>{closeModal();makeSongPdf(song,st)};
     $('#sh-txt',m).onclick=async()=>{await copyText(songText(song,st.semi||0,st.capo||0)+'\n\n'+songUrl(song));closeModal();toast('Cifra copiada')};
+  });
+}
+/* ====================== compartilhar o aplicativo ====================== */
+const APP_LINK='https://alessandroamorim12.github.io/cifra-smart/';
+const APP_MSG='Conheça o Cifra Smart, cifras, tons, capotraste, modo palco e repertórios. Abra pelo link e adicione à tela inicial: '+APP_LINK;
+async function shareApp(){
+  if(navigator.share&&isPhone()){try{await navigator.share({title:'Cifra Smart',text:APP_MSG});return}catch(e){if(e&&e.name==='AbortError')return}}
+  openModal(mHead('Compartilhar o app','envie o link para quem toca com você')+'<p class="shmsg" id="shm">'+esc(APP_MSG)+'</p>'+mGroup([
+    navigator.share?mItem('sa-nat','share','Compartilhar','escolher o app: WhatsApp, e-mail, Telegram…'):'',
+    mItem('sa-wa','forum','Enviar pelo WhatsApp','abre o WhatsApp com a mensagem pronta'),
+    mItem('sa-em','mail','Enviar por e-mail','abre o e-mail com a mensagem pronta'),
+    mItem('sa-cp','copy','Copiar mensagem','para colar onde quiser'),
+    mItem('sa-ln','link','Copiar só o link',APP_LINK.replace(/^https:\/\//,''))]),
+  m=>{
+    if($('#sa-nat',m))$('#sa-nat',m).onclick=async()=>{try{await navigator.share({title:'Cifra Smart',text:APP_MSG})}catch(e){}};
+    $('#sa-wa',m).onclick=()=>{window.open('https://wa.me/?text='+encodeURIComponent(APP_MSG),'_blank','noopener');closeModal()};
+    $('#sa-em',m).onclick=()=>{location.href='mailto:?subject='+encodeURIComponent('Conheça o Cifra Smart')+'&body='+encodeURIComponent(APP_MSG);closeModal()};
+    $('#sa-cp',m).onclick=async()=>{await copyText(APP_MSG);closeModal();toast('Mensagem copiada')};
+    $('#sa-ln',m).onclick=async()=>{await copyText(APP_LINK);closeModal();toast('Link copiado')};
   });
 }
 async function copyText(t){

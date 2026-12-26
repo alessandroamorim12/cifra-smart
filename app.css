@@ -844,3 +844,7 @@ input[type=search]::-webkit-search-cancel-button,input[type=search]::-webkit-sea
 .repsearch input{padding-right:110px}
 .repsearch .rqn{position:absolute;right:52px;top:50%;transform:translateY(-50%);font-size:13px;color:var(--pedra);pointer-events:none}
 .items > li[hidden]{display:none}
+
+/* compartilhar o app */
+.shmsg{margin:4px 0 14px;padding:12px 14px;border-radius:12px;background:var(--papel);border:1px solid var(--linha,rgba(0,0,0,.08));font-size:15px;line-height:1.45;color:var(--tinta);overflow-wrap:anywhere}
+.tile.shr .tile-ic svg{stroke:var(--dourado-forte)}

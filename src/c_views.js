@@ -20,6 +20,7 @@ function route(){
   if(parts[0]==='offline')return viewOffline();
   if(parts[0]==='admin')return isAdmin()?viewAdmin():viewLibrary();
   if(parts[0]==='eventos')return isMaster()?viewEvents():viewLibrary();
+  if(parts[0]==='compartilhar'){location.replace(location.pathname+'#/');setTimeout(shareApp,50);return}
   if(parts[0]==='sugestoes')return parts[1]?viewTopic(decodeURIComponent(parts[1])):viewForum();
   if(parts[0]==='biblioteca')return viewLibrary();
   return viewHome();
