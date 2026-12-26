@@ -1,0 +1,9 @@
+// Publicação na Cloudflare (Workers com arquivos estáticos).
+// O app é só HTML/JS/CSS; banco e funções ficam no Supabase.
+{
+  "name": "cifra-smart",
+  "compatibility_date": "2026-12-01",
+  "assets": {
+    "directory": "./"
+  }
+}

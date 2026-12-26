@@ -1,0 +1,10 @@
+# o que fica no repositório mas não vai para o site
+.git
+.github
+src
+supabase
+build.py
+README.md
+wrangler.jsonc
+.assetsignore
+node_modules
