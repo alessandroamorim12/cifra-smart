@@ -28,6 +28,7 @@ const errMsg=e=>{const m=String((e&&(e.message||e.error_description))||e||'Erro'
   if(/Email not confirmed/i.test(m))return'Confirme o seu e-mail pelo link que enviamos e tente de novo.';
   if(/User already registered/i.test(m))return'Este e-mail já tem cadastro. Use Entrar ou Esqueci minha senha.';
   if(/Password should be at least/i.test(m))return'A senha precisa ter pelo menos 6 caracteres.';
+  if(/email rate limit|over_email_send/i.test(m))return'O envio de e-mails do Cifra Smart atingiu o limite desta hora. Tente de novo em alguns minutos; não precisa repetir agora.';
   if(/rate limit|too many/i.test(m))return'Muitas tentativas seguidas. Espere alguns minutos e tente de novo.';
   if(/Failed to fetch|NetworkError|network/i.test(m))return'Sem conexão com a internet.';
   if(/row-level security|permission denied/i.test(m))return'Seu usuário não tem permissão para isso.';
