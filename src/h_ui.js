@@ -262,7 +262,7 @@ function shareSong(song,st){
   });
 }
 /* ====================== compartilhar o aplicativo ====================== */
-const APP_LINK='https://alessandroamorim12.github.io/cifra-smart/';
+const APP_LINK='https://cifrasmart.com.br/';
 const APP_MSG='Conheça o Cifra Smart, cifras, tons, capotraste, modo palco e repertórios. Abra pelo link e adicione à tela inicial: '+APP_LINK;
 async function shareApp(){
   if(navigator.share&&isPhone()){try{await navigator.share({title:'Cifra Smart',text:APP_MSG});return}catch(e){if(e&&e.name==='AbortError')return}}
