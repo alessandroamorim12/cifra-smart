@@ -7,7 +7,7 @@ function deviceName(){
   return so+', '+nav+app;
 }
 const EV={
-  conta_criada:['Criou a conta','conta'],login:['Entrou no app','conta'],logout:['Saiu do app','conta'],
+  conta_criada:['Criou a conta','conta'],login:['Entrou no app','conta'],logout:['Saiu do app','conta'],senha_alterada:['Trocou a senha','conta'],
   perfil_alterado:['Mudou o perfil','conta'],usuario_bloqueado:['Bloqueou acesso','conta'],usuario_reativado:['Reativou acesso','conta'],
   musica_incluida:['Incluiu música','musica'],musica_editada:['Editou música','musica'],musica_validada:['Validou música','musica'],
   musica_recusada:['Recusou música','musica'],musica_excluida:['Excluiu música','musica'],musica_restaurada:['Restaurou música','musica'],musica_apagada:['Apagou música','musica'],
@@ -16,7 +16,7 @@ const EV={
   repertorio_excluido:['Excluiu repertório','repertorio'],repertorio_recebido:['Entrou num repertório pelo link','repertorio'],repertorio_saiu:['Saiu de um repertório','repertorio'],
   participante_removido:['Removeu participante','repertorio'],compartilhamento_encerrado:['Parou de compartilhar','repertorio'],
   audio_enviado:['Enviou áudio','musica'],audio_apagado:['Apagou áudio','musica'],rotulo_criado:['Criou rótulo','rotulo'],rotulo_apagado:['Apagou rótulo','rotulo'],
-  compositores_buscados:['Buscou compositores no Cifra Club','musica'],compositores_importados:['Importou compositores de planilha','musica']
+  compositores_buscados:['Buscou compositores na internet','musica'],compositores_importados:['Importou compositores de planilha','musica']
 };
 const EV_GRUPOS=[['','Todas as ações'],['acesso','Contas e acessos',['conta_criada','login','logout']],['perfil','Perfis e bloqueios',['perfil_alterado','usuario_bloqueado','usuario_reativado']],
   ['musica','Músicas',['compositores_buscados','compositores_importados','musica_incluida','musica_editada','musica_excluida','musica_restaurada','musica_apagada','audio_enviado','audio_apagado','rotulo_criado','rotulo_apagado']],

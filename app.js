@@ -28,6 +28,8 @@ const errMsg=e=>{const m=String((e&&(e.message||e.error_description))||e||'Erro'
   if(/Email not confirmed/i.test(m))return'Confirme o seu e-mail pelo link que enviamos e tente de novo.';
   if(/User already registered/i.test(m))return'Este e-mail já tem cadastro. Use Entrar ou Esqueci minha senha.';
   if(/Password should be at least/i.test(m))return'A senha precisa ter pelo menos 6 caracteres.';
+  if(/should be different from the old/i.test(m))return'A nova senha precisa ser diferente da atual.';
+  if(/weak|pwned|leaked/i.test(m))return'Essa senha é muito fácil de adivinhar. Escolha outra.';
   if(/email rate limit|over_email_send/i.test(m))return'O envio de e-mails do Cifra Smart atingiu o limite desta hora. Tente de novo em alguns minutos; não precisa repetir agora.';
   if(/rate limit|too many/i.test(m))return'Muitas tentativas seguidas. Espere alguns minutos e tente de novo.';
   if(/Failed to fetch|NetworkError|network/i.test(m))return'Sem conexão com a internet.';
@@ -1169,7 +1171,7 @@ async function exportWord(sl){
 
 /* ====================== enviar músicas (PDF, Word, texto, link) ====================== */
 const AUDIO_EXT=/\.(mp3|m4a|wav|ogg|aac|flac)$/i;
-/* cifra vinda do link do Cifra Club → formato de música do importador */
+/* cifra vinda de um link de site de cifras → formato de música do importador */
 function linkSong(d){
   const src=String(d.texto||'').split('\n'),lines=[];
   for(const l of src){const m=/^(\s*\[[^\]]+\])\s+(\S.*)$/.exec(l);if(m&&CSImport.isChordLine(m[2])){lines.push(m[1].trim());lines.push(m[2])}else lines.push(l)}
@@ -1183,7 +1185,7 @@ function linkSong(d){
   const tr=/^([A-G][#b]?)/.exec(d.tom||'');const k=tr&&roots.has(tr[1])?d.tom:first;
   const x={title_full:d.titulo||'Sem título',a:d.artista||'',comp:d.compositor||'',k:d.capo?(d.tom||k):k,intro,note:'',raw,prop,video:d.video||'',src:d.fonte||''};
   applyCapo(x,d.capo||0,d.forma||'');
-  if(!d.capo&&d.tom&&k!==d.tom)x.note='No Cifra Club: tom '+d.tom;
+  if(!d.capo&&d.tom&&k!==d.tom)x.note='No site de origem: tom '+d.tom;
   return x;
 }
 /* seletor de capotraste e o tom que soa */
@@ -1191,9 +1193,9 @@ const capoOpts=c=>Array.from({length:10},(_,i)=>'<option value="'+i+'"'+(i===(+c
 function viewUpload(){
   let items=[],audios=[];const global=new Set();
   view.innerHTML='<div class="page-pad"><h2 class="view">Enviar músicas</h2>'+
-    '<p class="hint">Envie arquivos em Word (.docx), PDF ou texto (.txt), ou cole o link de uma cifra do Cifra Club. O app separa as músicas, lê título, artista, tom e cifra, e avisa quando a música já existe: nesse caso ela não é duplicada, só recebe os rótulos novos.</p>'+
+    '<p class="hint">Envie arquivos em Word (.docx), PDF ou texto (.txt), ou cole o link de uma cifra de um site de cifras. O app separa as músicas, lê título, artista, tom e cifra, e avisa quando a música já existe: nesse caso ela não é duplicada, só recebe os rótulos novos.</p>'+
     '<label class="drop" id="drop"><input type="file" id="fi" multiple accept=".docx,.pdf,.txt,.cho,.chopro" hidden><b>Escolher arquivos</b><p>ou arraste para cá</p></label>'+
-    '<div class="linkrow"><input id="lnk" type="url" inputmode="url" placeholder="Cole o link da música no Cifra Club" aria-label="Link da cifra"><button class="btn" id="lnkb">Importar link</button></div>'+
+    '<div class="linkrow"><input id="lnk" type="url" inputmode="url" placeholder="Cole o link da música no site de cifras" aria-label="Link da cifra"><button class="btn" id="lnkb">Importar link</button></div>'+
     '<details style="margin-top:12px"><summary class="btn ghost" style="display:inline-block">Colar uma cifra</summary><div class="field" style="margin-top:10px"><textarea id="paste" spellcheck="false" style="min-height:30dvh" placeholder="Título\nArtista\nTom: G\n\nG          D\nLetra da música…"></textarea></div><button class="btn" id="readp">Ler texto colado</button></details>'+
     '<div id="glob" hidden><h3 class="grp">Rótulos para todas as músicas deste envio</h3><div id="gcl"></div></div><div id="out"></div><div id="act"></div></div>';
   const drop=$('#drop'),fi=$('#fi');
@@ -1205,7 +1207,7 @@ function viewUpload(){
   mountCloud($('#gcl'),global,true,()=>{});
   const lnkGo=async()=>{const url=$('#lnk').value.trim();if(!url)return;if(!navigator.onLine){toast('Importar por link precisa de internet');return}
     const b=$('#lnkb');b.disabled=true;b.textContent='Buscando…';
-    try{const d=await be.importLink(url);addSongs('Cifra Club',[linkSong(d)],null);$('#lnk').value='';toast('Cifra lida: '+(d.titulo||'sem título'))}
+    try{const d=await be.importLink(url);addSongs('link',[linkSong(d)],null);$('#lnk').value='';toast('Cifra lida: '+(d.titulo||'sem título'))}
     catch(e){const m=document.createElement('p');m.className='msg err';m.textContent=url+': '+(e.message||e);$('#out').prepend(m)}
     b.disabled=false;b.textContent='Importar link'};
   $('#lnkb').onclick=lnkGo;$('#lnk').onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();lnkGo()}};
@@ -1334,13 +1336,13 @@ async function viewAdmin(){
   try{list=await be.perfis();list.forEach(p=>PERFIS_CACHE[p.id]=p.nome||p.email||'');store.set('perfisNomes',PERFIS_CACHE);draw();drawQueue()}catch(e){$('#us').innerHTML='<p class="msg err">'+esc(errMsg(e))+'</p>'}
   try{sugs=await be.suggestions();drawSugs()}catch(e){$('#as').innerHTML='<p class="msg err">'+esc(errMsg(e))+'</p>'}
 }
-/* compositores: busca no Cifra Club em lotes, com progresso; o que não for encontrado pode ser preenchido à mão */
+/* compositores: busca na internet em lotes, com progresso; o que não for encontrado pode ser preenchido à mão */
 let cmpBusy=false;
 function drawComposers(msg){
   const box=$('#cmp');if(!box)return;
   const all=SONGS.filter(s=>!pendingSong(s)),com=all.filter(s=>s.comp),sem=all.filter(s=>!s.comp);
-  box.innerHTML='<p class="hint"><b>'+com.length+'</b> de '+all.length+' músicas com compositor. A busca consulta a página de cada música no Cifra Club e traz quem compôs. Músicas novas importadas por link já chegam com essa informação.</p>'+
-    '<div class="btns"><button class="btn gold" id="cmp-go"'+(sem.length?'':' disabled')+'>Buscar compositores no Cifra Club</button>'+(sem.length?'<button class="btn" id="cmp-ver">Ver as '+sem.length+' sem compositor</button>':'')+'</div>'+
+  box.innerHTML='<p class="hint"><b>'+com.length+'</b> de '+all.length+' músicas com compositor. A busca consulta a página de cada música em sites de cifras e traz quem compôs. Músicas novas importadas por link já chegam com essa informação.</p>'+
+    '<div class="btns"><button class="btn gold" id="cmp-go"'+(sem.length?'':' disabled')+'>Buscar compositores</button>'+(sem.length?'<button class="btn" id="cmp-ver">Ver as '+sem.length+' sem compositor</button>':'')+'</div>'+
     '<div class="prog" id="cmp-p" hidden><i></i></div><p class="hint" id="cmp-m">'+(msg||'')+'</p><ul class="list" id="cmp-l" hidden></ul>';
   const go=$('#cmp-go',box);
   if(go)go.onclick=async()=>{
@@ -1354,7 +1356,7 @@ function drawComposers(msg){
         if(!r.restantes||!n){if(!refazer&&!n&&vistas===0){refazer=true;continue}break}
       }
       cmpBusy=false;await syncAll(true);
-      drawComposers('Busca concluída: compositor encontrado em '+achou+' de '+vistas+' músicas verificadas. As que faltam não estão no Cifra Club com esse título e artista; dá para preencher no Editar música.');
+      drawComposers('Busca concluída: compositor encontrado em '+achou+' de '+vistas+' músicas verificadas. As que faltam não foram encontradas com esse título e artista; dá para preencher no Editar música.');
     }catch(e){cmpBusy=false;go.disabled=false;m.textContent='A busca parou: '+errMsg(e)+'. Toque de novo para continuar de onde parou.'}
   };
   const ver=$('#cmp-ver',box);
@@ -1364,7 +1366,7 @@ let vidBusy=false;
 function drawVideos(msg){
   const box=$('#vds');if(!box)return;
   const all=SONGS.filter(s=>!pendingSong(s)),com=all.filter(s=>s.video),sem=all.filter(s=>!s.video);
-  box.innerHTML='<p class="hint"><b>'+com.length+'</b> de '+all.length+' músicas com vídeo do YouTube. A busca usa o vídeo indicado na página da música no Cifra Club e, se não houver, o primeiro resultado do YouTube com título e artista. Quem abre uma música sem vídeo também dispara a busca dela; um link errado se troca em Editar música.</p>'+
+  box.innerHTML='<p class="hint"><b>'+com.length+'</b> de '+all.length+' músicas com vídeo do YouTube. A busca usa o vídeo indicado na página da música no site de cifras e, se não houver, o primeiro resultado do YouTube com título e artista. Quem abre uma música sem vídeo também dispara a busca dela; um link errado se troca em Editar música.</p>'+
     '<div class="btns"><button class="btn gold" id="vd-go"'+(sem.length?'':' disabled')+'>Buscar vídeos que faltam</button></div>'+
     '<div class="prog" id="vd-p" hidden><i></i></div><p class="hint" id="vd-m">'+(msg||'')+'</p>';
   const go=$('#vd-go',box);
@@ -1413,6 +1415,7 @@ function openAccount(){
   openModal(mHead(p.nome||'Minha conta',[p.email,papel,navigator.onLine?'':'sem internet agora'].filter(Boolean).join(' | '))+
     (canEdit()?mGroup([go('#/enviar','up','Enviar músicas','PDF, Word, texto ou link'),mItem('nm','edit','Nova música','digitar ou colar a cifra'),go('#/r/importar','list','Importar repertório','de PDF, Word ou link')],'Acervo'):'')+
     mGroup([mItem('sy','sync','Atualizar agora','buscar músicas e repertórios novos'),mItem('offp','cloud','Off-line e espaço','o que está guardado no aparelho'),mItem('ex','text','Exibição','notação, acidentes, tamanho'),isAdmin()?go('#/admin','users','Administração','validar músicas, sugestões e pessoas'):'',isMaster()?go('#/eventos','list','Registro de eventos','quem fez o quê, e quando'):'',go('#/sugestoes','forum','Sugestões para o app','ideias, problemas e perguntas da equipe'),mItem('shapp','share','Compartilhar o app','enviar o link a alguém')],'Aplicativo')+
+    mGroup([mItem('trocapw','lock','Trocar senha','pede a senha atual')],'Conta')+
     mGroup([mItem('out','out','Sair','continua podendo consultar as músicas','danger')]),
   m=>{$$('[data-go]',m).forEach(b=>b.onclick=()=>{closeModal();location.hash=b.dataset.go});
     {const n=adminPending(),ab=$('[data-go="#/admin"]',m);if(n&&ab)ab.insertAdjacentHTML('beforeend','<span class="mbadge" aria-label="'+n+' pendências">'+n+'</span>')}
@@ -1421,7 +1424,42 @@ function openAccount(){
     $('#ex').onclick=()=>{closeModal();pickDisplay(()=>{})};
     $('#out').onclick=()=>{closeModal();logout()};
     $('#shapp').onclick=()=>{closeModal();shareApp()};
+    $('#trocapw').onclick=()=>{closeModal();changePassword()};
     $('#offp').onclick=()=>{closeModal();location.hash='#/offline'};
+  });
+}
+
+/* ====================== trocar senha (usuário logado) ====================== */
+function changePassword(){
+  const email=(PERFIL&&PERFIL.email)||'';
+  const f=(id,lb,ac)=>'<div class="field"><label for="'+id+'">'+lb+'</label><input id="'+id+'" type="password" autocomplete="'+ac+'" required></div>';
+  openModal(mHead('Trocar senha',email)+
+    '<form id="tpf" class="tpf" novalidate>'+f('tp-a','Senha atual','current-password')+f('tp-n','Nova senha (mínimo 6 caracteres)','new-password')+f('tp-c','Repita a nova senha','new-password')+
+    '<label class="tp-ver"><input type="checkbox" id="tp-v"> Mostrar as senhas</label>'+
+    '<div id="tp-m" class="tp-m" role="alert" hidden></div>'+
+    '<div class="btns"><button class="btn gold" id="tp-s" type="submit">Salvar nova senha</button></div>'+
+    '<div class="links"><button type="button" id="tp-e">Esqueci a senha atual</button></div></form>',
+  m=>{
+    const msg=(t,ok)=>{const x=$('#tp-m',m);x.hidden=!t;x.textContent=t||'';x.classList.toggle('ok',!!ok)};
+    $('#tp-v',m).onchange=e=>$$('#tpf input[id^="tp-"]:not([type=checkbox])',m).forEach(i=>i.type=e.target.checked?'text':'password');
+    $('#tp-a',m).focus();
+    $('#tp-e',m).onclick=async()=>{
+      if(!email){msg('Não encontrei o seu e-mail. Saia e use “Esqueci minha senha” na tela de entrada.');return}
+      try{await be.reset(email);msg('Enviamos um link para '+email+'. Abra o e-mail mais recente para criar a nova senha.',true)}catch(err){msg(errMsg(err))}
+    };
+    $('#tpf',m).onsubmit=async e=>{
+      e.preventDefault();
+      const a=$('#tp-a',m).value,n=$('#tp-n',m).value,c=$('#tp-c',m).value;
+      if(!a){msg('Digite a sua senha atual.');$('#tp-a',m).focus();return}
+      if(n.length<6){msg('A nova senha precisa ter pelo menos 6 caracteres.');$('#tp-n',m).focus();return}
+      if(n!==c){msg('As duas senhas novas não são iguais.');$('#tp-c',m).focus();return}
+      if(n===a){msg('A nova senha precisa ser diferente da atual.');$('#tp-n',m).focus();return}
+      if(!navigator.onLine){msg('Sem conexão com a internet. Tente de novo quando estiver on-line.');return}
+      const b=$('#tp-s',m);b.disabled=true;msg('');
+      try{await be.signIn(email,a)}catch(err){b.disabled=false;msg(/Invalid login/i.test(String(err&&err.message))?'A senha atual não confere.':errMsg(err));$('#tp-a',m).select();return}
+      try{await be.newPassword(n);be.logAccess('senha_alterada');closeModal();toast('Senha alterada')}
+      catch(err){b.disabled=false;msg(errMsg(err))}
+    };
   });
 }
 
@@ -1632,10 +1670,10 @@ function viewImportSet(){
   if(!logged()){needLogin('importar repertórios');return}
   let entries=[];
   view.innerHTML='<div class="page-pad"><h2 class="view">Importar repertório</h2>'+
-    '<p class="hint">Envie a lista do evento em PDF, Word ou texto (só os títulos ou as cifras completas), ou cole links do Cifra Club: um por linha, ou o link de uma lista. As músicas que já estão no app entram direto e recebem o rótulo da parte da missa; as que faltam são cadastradas'+(canEdit()?'':' por um editor')+'.</p>'+
+    '<p class="hint">Envie a lista do evento em PDF, Word ou texto (só os títulos ou as cifras completas), ou cole links de sites de cifras: um por linha, ou o link de uma lista. As músicas que já estão no app entram direto e recebem o rótulo da parte da missa; as que faltam são cadastradas'+(canEdit()?'':' por um editor')+'.</p>'+
     '<div class="grid2"><div class="field"><label for="in">Nome do evento</label><input id="in" placeholder="Ex.: Missa de domingo"></div><div class="grid2"><div class="field"><label for="id">Data</label><input id="id" type="date" value="'+today()+'"></div><div class="field"><label for="it">Tipo</label><select id="it">'+TYPES.map(t=>'<option>'+t+'</option>').join('')+'</select></div></div></div>'+
     '<label class="drop" id="idrop"><input type="file" id="ifi" accept=".docx,.pdf,.txt" hidden><b>Escolher PDF, Word ou texto</b><p>ou arraste para cá</p></label>'+
-    '<div class="field" style="margin-top:12px"><label for="ilk">Ou links do Cifra Club (um por linha)</label><textarea id="ilk" rows="3" spellcheck="false" placeholder="https://www.cifraclub.com.br/artista/musica/"></textarea></div>'+
+    '<div class="field" style="margin-top:12px"><label for="ilk">Ou links de sites de cifras (um por linha)</label><textarea id="ilk" rows="3" spellcheck="false" placeholder="Cole aqui o link de cada música, um por linha"></textarea></div>'+
     '<div class="btns"><button class="btn" id="ilr">Ler links</button><a class="btn ghost" href="#/r">Cancelar</a></div>'+
     '<div id="iout"></div><div id="iact"></div></div>';
   const drop=$('#idrop'),fi=$('#ifi');
@@ -2202,7 +2240,7 @@ function deviceName(){
   return so+', '+nav+app;
 }
 const EV={
-  conta_criada:['Criou a conta','conta'],login:['Entrou no app','conta'],logout:['Saiu do app','conta'],
+  conta_criada:['Criou a conta','conta'],login:['Entrou no app','conta'],logout:['Saiu do app','conta'],senha_alterada:['Trocou a senha','conta'],
   perfil_alterado:['Mudou o perfil','conta'],usuario_bloqueado:['Bloqueou acesso','conta'],usuario_reativado:['Reativou acesso','conta'],
   musica_incluida:['Incluiu música','musica'],musica_editada:['Editou música','musica'],musica_validada:['Validou música','musica'],
   musica_recusada:['Recusou música','musica'],musica_excluida:['Excluiu música','musica'],musica_restaurada:['Restaurou música','musica'],musica_apagada:['Apagou música','musica'],
@@ -2211,7 +2249,7 @@ const EV={
   repertorio_excluido:['Excluiu repertório','repertorio'],repertorio_recebido:['Entrou num repertório pelo link','repertorio'],repertorio_saiu:['Saiu de um repertório','repertorio'],
   participante_removido:['Removeu participante','repertorio'],compartilhamento_encerrado:['Parou de compartilhar','repertorio'],
   audio_enviado:['Enviou áudio','musica'],audio_apagado:['Apagou áudio','musica'],rotulo_criado:['Criou rótulo','rotulo'],rotulo_apagado:['Apagou rótulo','rotulo'],
-  compositores_buscados:['Buscou compositores no Cifra Club','musica'],compositores_importados:['Importou compositores de planilha','musica']
+  compositores_buscados:['Buscou compositores na internet','musica'],compositores_importados:['Importou compositores de planilha','musica']
 };
 const EV_GRUPOS=[['','Todas as ações'],['acesso','Contas e acessos',['conta_criada','login','logout']],['perfil','Perfis e bloqueios',['perfil_alterado','usuario_bloqueado','usuario_reativado']],
   ['musica','Músicas',['compositores_buscados','compositores_importados','musica_incluida','musica_editada','musica_excluida','musica_restaurada','musica_apagada','audio_enviado','audio_apagado','rotulo_criado','rotulo_apagado']],

@@ -848,3 +848,13 @@ input[type=search]::-webkit-search-cancel-button,input[type=search]::-webkit-sea
 /* compartilhar o app */
 .shmsg{margin:4px 0 14px;padding:12px 14px;border-radius:12px;background:var(--papel);border:1px solid var(--linha,rgba(0,0,0,.08));font-size:15px;line-height:1.45;color:var(--tinta);overflow-wrap:anywhere}
 .tile.shr .tile-ic svg{stroke:var(--dourado-forte)}
+
+/* trocar senha */
+.tpf{margin-top:6px}
+.tp-ver{display:flex;align-items:center;gap:8px;font-size:15px;color:var(--pedra);margin:2px 0 12px;cursor:pointer}
+.tp-ver input{width:18px;height:18px}
+.tp-m{padding:10px 12px;border-radius:10px;background:#fdecea;color:#8a1c12;font-size:15px;margin-bottom:12px}
+.tp-m.ok{background:#e7f5ec;color:#185c33}
+.tpf .links{display:flex;justify-content:center;margin-top:12px}
+.tpf .links button{background:none;border:0;color:var(--acorde);font-weight:700;font-size:15px;cursor:pointer;padding:8px}
+.tpf .btns .btn{width:100%}

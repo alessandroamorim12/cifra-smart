@@ -113,7 +113,7 @@ Deno.serve(async (req: Request) => {
     let u: URL;
     try { u = new URL(String(url || "").trim()); } catch { return json({ erro: "Link inválido." }, 400); }
     if (!/^https?:$/.test(u.protocol) || !HOSTS.test(u.hostname)) {
-      return json({ erro: "Por enquanto só links do Cifra Club (cifraclub.com.br)." }, 400);
+      return json({ erro: "Este link não é de um site de cifras que o app consegue ler. Envie o arquivo da cifra ou cole o link de outra página." }, 400);
     }
     u.hash = "";
     let r: Response | null = null;
@@ -125,9 +125,9 @@ Deno.serve(async (req: Request) => {
       const loc = r.status >= 300 && r.status < 400 ? r.headers.get("location") : null;
       if (!loc) break;
       u = new URL(loc, u);
-      if (!/^https?:$/.test(u.protocol) || !HOSTS.test(u.hostname)) return json({ erro: "O link levou para fora do Cifra Club." }, 400);
+      if (!/^https?:$/.test(u.protocol) || !HOSTS.test(u.hostname)) return json({ erro: "O link levou para outro site, que o app não consegue ler." }, 400);
     }
-    if (!r || !r.ok) return json({ erro: "O Cifra Club respondeu com erro " + (r ? r.status : "?") + "." }, 502);
+    if (!r || !r.ok) return json({ erro: "O site da cifra respondeu com erro " + (r ? r.status : "?") + ". Tente de novo em alguns minutos." }, 502);
     const fim = u;
     const html = await r.text();
     const out = parse(html);

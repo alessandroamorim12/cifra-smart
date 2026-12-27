@@ -66,10 +66,10 @@ function viewImportSet(){
   if(!logged()){needLogin('importar repertórios');return}
   let entries=[];
   view.innerHTML='<div class="page-pad"><h2 class="view">Importar repertório</h2>'+
-    '<p class="hint">Envie a lista do evento em PDF, Word ou texto (só os títulos ou as cifras completas), ou cole links do Cifra Club: um por linha, ou o link de uma lista. As músicas que já estão no app entram direto e recebem o rótulo da parte da missa; as que faltam são cadastradas'+(canEdit()?'':' por um editor')+'.</p>'+
+    '<p class="hint">Envie a lista do evento em PDF, Word ou texto (só os títulos ou as cifras completas), ou cole links de sites de cifras: um por linha, ou o link de uma lista. As músicas que já estão no app entram direto e recebem o rótulo da parte da missa; as que faltam são cadastradas'+(canEdit()?'':' por um editor')+'.</p>'+
     '<div class="grid2"><div class="field"><label for="in">Nome do evento</label><input id="in" placeholder="Ex.: Missa de domingo"></div><div class="grid2"><div class="field"><label for="id">Data</label><input id="id" type="date" value="'+today()+'"></div><div class="field"><label for="it">Tipo</label><select id="it">'+TYPES.map(t=>'<option>'+t+'</option>').join('')+'</select></div></div></div>'+
     '<label class="drop" id="idrop"><input type="file" id="ifi" accept=".docx,.pdf,.txt" hidden><b>Escolher PDF, Word ou texto</b><p>ou arraste para cá</p></label>'+
-    '<div class="field" style="margin-top:12px"><label for="ilk">Ou links do Cifra Club (um por linha)</label><textarea id="ilk" rows="3" spellcheck="false" placeholder="https://www.cifraclub.com.br/artista/musica/"></textarea></div>'+
+    '<div class="field" style="margin-top:12px"><label for="ilk">Ou links de sites de cifras (um por linha)</label><textarea id="ilk" rows="3" spellcheck="false" placeholder="Cole aqui o link de cada música, um por linha"></textarea></div>'+
     '<div class="btns"><button class="btn" id="ilr">Ler links</button><a class="btn ghost" href="#/r">Cancelar</a></div>'+
     '<div id="iout"></div><div id="iact"></div></div>';
   const drop=$('#idrop'),fi=$('#ifi');
