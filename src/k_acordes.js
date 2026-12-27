@@ -208,13 +208,13 @@ async function songVideo(song,btn){
 }
 
 /* ====================== bolinha dourada da administração ====================== */
-let adminCounts={sug:0,forum:0};
+let adminCounts={sug:0,forum:0,don:0};
 async function refreshAdminCounts(){
   if(!isAdmin()){paintAdminDot();return}
   try{adminCounts=await be.adminCounts()}catch(e){}
   paintAdminDot();
 }
-function adminPending(){return isAdmin()?SONGS.filter(pendingSong).length+adminCounts.sug+adminCounts.forum:0}
+function adminPending(){return isAdmin()?SONGS.filter(pendingSong).length+adminCounts.sug+adminCounts.forum+(adminCounts.don||0):0}
 function paintAdminDot(){
   const n=adminPending(),b=$('#conta');if(!b)return;
   b.classList.toggle('dot',n>0);b.setAttribute('data-n',n>99?'99+':String(n));

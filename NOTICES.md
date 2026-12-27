@@ -23,3 +23,7 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
+
+---
+
+O QR Code do Pix (doação) é gerado no próprio aparelho pela biblioteca qrcode-generator, de Kazuhiko Arase (http://www.d-project.com/), sob a licença MIT. O aviso de copyright fica no início do arquivo vendor/qrcode.min.js.

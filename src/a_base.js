@@ -130,7 +130,10 @@ function makeBackend(){
     async suggest(s){const row=toRow(s);const d={};SUG_FIELDS.forEach(k=>d[k]=row[k]);ok(await sb.from('cs_sugestoes').insert({musica_id:s.id,dados:d,autor:PERFIL.id,autor_nome:PERFIL.nome||PERFIL.email||''}))},
     async suggestions(){return ok(await sb.from('cs_sugestoes').select('*').order('criado_em')).map(toSug)},
     async dropSuggestion(id){ok(await sb.from('cs_sugestoes').delete().eq('id',id))},
-    async adminCounts(){const [g,f]=await Promise.all([sb.from('cs_sugestoes').select('id',{count:'exact',head:true}),sb.from('cs_forum_topicos').select('id',{count:'exact',head:true}).eq('situacao','nova').eq('oculto',false)]);return{sug:g.count||0,forum:f.count||0}},
+    async adminCounts(){const [g,f,d]=await Promise.all([sb.from('cs_sugestoes').select('id',{count:'exact',head:true}),sb.from('cs_forum_topicos').select('id',{count:'exact',head:true}).eq('situacao','nova').eq('oculto',false),isMaster()?sb.rpc('cs_doacoes_pendentes'):Promise.resolve({data:0})]);return{sug:g.count||0,forum:f.count||0,don:+(d&&d.data)||0}},
+    async doar(d){return ok(await sb.rpc('cs_registrar_doacao',{p_valor:d.valor,p_codigo:d.codigo,p_nome:d.nome||null,p_mensagem:d.mensagem||null}))},
+    async doacoes(){return ok(await sb.rpc('cs_doacoes_lista'))||[]},
+    async confirmarDoacao(id,sim){ok(await sb.rpc('cs_confirmar_doacao',{p_id:id,p_ok:!!sim}))},
     /* fórum de sugestões do aplicativo */
     async topics(){return ok(await sb.from('cs_forum_topicos').select('*').order('criado_em',{ascending:false}).limit(500)).map(toTopic)},
     async topic(id){const r=ok(await sb.from('cs_forum_topicos').select('*').eq('id',id).maybeSingle());return r?toTopic(r):null},

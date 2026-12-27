@@ -6,6 +6,7 @@ const IC=(()=>{
     file:'<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/>',
     trash:'<path d="M4 7h16"/><path d="M10 11v6M14 11v6"/><path d="M6 7l1 13h10l1-13"/><path d="M9 7V4h6v3"/>',
     mail:'<rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3.5 7 8.5 6 8.5-6"/>',
+    heart:'<path d="M12 20.5s-7.5-4.6-7.5-10.4A4.1 4.1 0 0 1 12 7.6a4.1 4.1 0 0 1 7.5 2.5c0 5.8-7.5 10.4-7.5 10.4z"/>',
     share:'<circle cx="18" cy="5" r="2.5"/><circle cx="6" cy="12" r="2.5"/><circle cx="18" cy="19" r="2.5"/><path d="m8.2 10.8 7.6-4.4M8.2 13.2l7.6 4.4"/>',
     link:'<path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1"/><path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/>',
     pdf:'<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/><path d="M8.5 13h7M8.5 16.5h5"/>',
@@ -60,9 +61,11 @@ function viewHome(){
       (canEdit()?tile('#/enviar','up','Enviar músicas','PDF, Word ou link','wide'):'')+
       tile('#/sugestoes','forum','Sugestões','ideias para o app','sug')+
       tile('#/compartilhar','share','Compartilhar o app','enviar o link a alguém','shr')+
+      tile('#/doar','heart','Apoiar o Cifra Smart','doação por Pix','wide don')+
       (nOff?tile('#/offline','cloud','Off-line',nOff+' repertório'+(nOff>1?'s':'')+' baixado'+(nOff>1?'s':''),'wide'):'')+
     '</nav></div>';
   {const sh=$('.tile.shr');if(sh)sh.onclick=e=>{e.preventDefault();shareApp()}}
+  {const dn=$('.tile.don');if(dn)dn.onclick=e=>{e.preventDefault();openDonate()}}
   $('.h-search').onsubmit=e=>{e.preventDefault();libState.q=$('#hq').value.trim();location.hash='#/biblioteca'};
   /* resultados enquanto digita */
   const res=$('#hres');

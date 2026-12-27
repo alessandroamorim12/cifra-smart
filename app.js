@@ -131,7 +131,10 @@ function makeBackend(){
     async suggest(s){const row=toRow(s);const d={};SUG_FIELDS.forEach(k=>d[k]=row[k]);ok(await sb.from('cs_sugestoes').insert({musica_id:s.id,dados:d,autor:PERFIL.id,autor_nome:PERFIL.nome||PERFIL.email||''}))},
     async suggestions(){return ok(await sb.from('cs_sugestoes').select('*').order('criado_em')).map(toSug)},
     async dropSuggestion(id){ok(await sb.from('cs_sugestoes').delete().eq('id',id))},
-    async adminCounts(){const [g,f]=await Promise.all([sb.from('cs_sugestoes').select('id',{count:'exact',head:true}),sb.from('cs_forum_topicos').select('id',{count:'exact',head:true}).eq('situacao','nova').eq('oculto',false)]);return{sug:g.count||0,forum:f.count||0}},
+    async adminCounts(){const [g,f,d]=await Promise.all([sb.from('cs_sugestoes').select('id',{count:'exact',head:true}),sb.from('cs_forum_topicos').select('id',{count:'exact',head:true}).eq('situacao','nova').eq('oculto',false),isMaster()?sb.rpc('cs_doacoes_pendentes'):Promise.resolve({data:0})]);return{sug:g.count||0,forum:f.count||0,don:+(d&&d.data)||0}},
+    async doar(d){return ok(await sb.rpc('cs_registrar_doacao',{p_valor:d.valor,p_codigo:d.codigo,p_nome:d.nome||null,p_mensagem:d.mensagem||null}))},
+    async doacoes(){return ok(await sb.rpc('cs_doacoes_lista'))||[]},
+    async confirmarDoacao(id,sim){ok(await sb.rpc('cs_confirmar_doacao',{p_id:id,p_ok:!!sim}))},
     /* fórum de sugestões do aplicativo */
     async topics(){return ok(await sb.from('cs_forum_topicos').select('*').order('criado_em',{ascending:false}).limit(500)).map(toTopic)},
     async topic(id){const r=ok(await sb.from('cs_forum_topicos').select('*').eq('id',id).maybeSingle());return r?toTopic(r):null},
@@ -564,6 +567,7 @@ function route(){
   if(parts[0]==='offline')return viewOffline();
   if(parts[0]==='admin')return isAdmin()?viewAdmin():viewLibrary();
   if(parts[0]==='eventos')return isMaster()?viewEvents():viewLibrary();
+  if(parts[0]==='doar'){location.replace(location.pathname+'#/');setTimeout(openDonate,50);return}
   if(parts[0]==='compartilhar'){location.replace(location.pathname+'#/');setTimeout(shareApp,50);return}
   if(parts[0]==='sugestoes')return parts[1]?viewTopic(decodeURIComponent(parts[1])):viewForum();
   if(parts[0]==='biblioteca')return viewLibrary();
@@ -1288,6 +1292,7 @@ async function viewAdmin(){
     '<h3 class="grp">Sugestões de correção</h3><div id="as" class="users"><p class="hint">Carregando…</p></div>'+
     '<h3 class="grp">Pessoas <small id="ucount"></small></h3><p class="hint">Quem cria conta já entra como <b>colaborador</b>: envia músicas e sugere correções (que passam pela avaliação) e monta e compartilha repertórios. <b>Administradores</b> validam músicas e aplicam sugestões. Só o <b>Administrador Master</b> muda o perfil das pessoas.</p>'+
     '<div class="search usearch"><input id="uq" type="search" placeholder="Buscar pessoa por nome ou e-mail" aria-label="Buscar pessoa" autocomplete="off"></div><div id="us" class="users"><p class="hint">Carregando…</p></div>'+
+    (isMaster()?'<h3 class="grp">Doações <small>só o Administrador Master vê</small></h3><div id="dons" class="users"><p class="hint">Carregando…</p></div>':'')+
     '<h3 class="grp">Compositores</h3><div id="cmp"></div>'+
     '<h3 class="grp">Vídeos e áudios</h3><div id="vds"></div>'+
     '<h3 class="grp">Acervo</h3><p class="hint">'+SONGS.filter(s=>!pendingSong(s)).length+' músicas validadas na nuvem. Para carregar o acervo inicial, escolha o arquivo <b>acervo-inicial.json</b> da pasta do projeto. Músicas que já existem não são sobrescritas.</p>'+
@@ -1332,7 +1337,7 @@ async function viewAdmin(){
     });
   };
   $('#uq').oninput=e=>{uq=e.target.value;draw()};
-  drawQueue();drawComposers();drawVideos();
+  drawQueue();drawComposers();drawVideos();if(isMaster())drawDonations();
   try{list=await be.perfis();list.forEach(p=>PERFIS_CACHE[p.id]=p.nome||p.email||'');store.set('perfisNomes',PERFIS_CACHE);draw();drawQueue()}catch(e){$('#us').innerHTML='<p class="msg err">'+esc(errMsg(e))+'</p>'}
   try{sugs=await be.suggestions();drawSugs()}catch(e){$('#as').innerHTML='<p class="msg err">'+esc(errMsg(e))+'</p>'}
 }
@@ -1414,7 +1419,7 @@ function openAccount(){
   const go=(href,ic,t,sub)=>mItem('',ic,t,sub,'',"button").replace('<button class="mi ','<button data-go="'+href+'" class="mi ');
   openModal(mHead(p.nome||'Minha conta',[p.email,papel,navigator.onLine?'':'sem internet agora'].filter(Boolean).join(' | '))+
     (canEdit()?mGroup([go('#/enviar','up','Enviar músicas','PDF, Word, texto ou link'),mItem('nm','edit','Nova música','digitar ou colar a cifra'),go('#/r/importar','list','Importar repertório','de PDF, Word ou link')],'Acervo'):'')+
-    mGroup([mItem('sy','sync','Atualizar agora','buscar músicas e repertórios novos'),mItem('offp','cloud','Off-line e espaço','o que está guardado no aparelho'),mItem('ex','text','Exibição','notação, acidentes, tamanho'),isAdmin()?go('#/admin','users','Administração','validar músicas, sugestões e pessoas'):'',isMaster()?go('#/eventos','list','Registro de eventos','quem fez o quê, e quando'):'',go('#/sugestoes','forum','Sugestões para o app','ideias, problemas e perguntas da equipe'),mItem('shapp','share','Compartilhar o app','enviar o link a alguém')],'Aplicativo')+
+    mGroup([mItem('sy','sync','Atualizar agora','buscar músicas e repertórios novos'),mItem('offp','cloud','Off-line e espaço','o que está guardado no aparelho'),mItem('ex','text','Exibição','notação, acidentes, tamanho'),isAdmin()?go('#/admin','users','Administração','validar músicas, sugestões e pessoas'):'',isMaster()?go('#/eventos','list','Registro de eventos','quem fez o quê, e quando'):'',go('#/sugestoes','forum','Sugestões para o app','ideias, problemas e perguntas da equipe'),mItem('shapp','share','Compartilhar o app','enviar o link a alguém'),mItem('doarapp','heart','Apoiar o Cifra Smart','doação por Pix')],'Aplicativo')+
     mGroup([mItem('trocapw','lock','Trocar senha','pede a senha atual')],'Conta')+
     mGroup([mItem('out','out','Sair','continua podendo consultar as músicas','danger')]),
   m=>{$$('[data-go]',m).forEach(b=>b.onclick=()=>{closeModal();location.hash=b.dataset.go});
@@ -1425,6 +1430,7 @@ function openAccount(){
     $('#out').onclick=()=>{closeModal();logout()};
     $('#shapp').onclick=()=>{closeModal();shareApp()};
     $('#trocapw').onclick=()=>{closeModal();changePassword()};
+    $('#doarapp').onclick=()=>{closeModal();openDonate()};
     $('#offp').onclick=()=>{closeModal();location.hash='#/offline'};
   });
 }
@@ -1850,6 +1856,7 @@ const IC=(()=>{
     file:'<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/>',
     trash:'<path d="M4 7h16"/><path d="M10 11v6M14 11v6"/><path d="M6 7l1 13h10l1-13"/><path d="M9 7V4h6v3"/>',
     mail:'<rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3.5 7 8.5 6 8.5-6"/>',
+    heart:'<path d="M12 20.5s-7.5-4.6-7.5-10.4A4.1 4.1 0 0 1 12 7.6a4.1 4.1 0 0 1 7.5 2.5c0 5.8-7.5 10.4-7.5 10.4z"/>',
     share:'<circle cx="18" cy="5" r="2.5"/><circle cx="6" cy="12" r="2.5"/><circle cx="18" cy="19" r="2.5"/><path d="m8.2 10.8 7.6-4.4M8.2 13.2l7.6 4.4"/>',
     link:'<path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1"/><path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/>',
     pdf:'<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/><path d="M8.5 13h7M8.5 16.5h5"/>',
@@ -1904,9 +1911,11 @@ function viewHome(){
       (canEdit()?tile('#/enviar','up','Enviar músicas','PDF, Word ou link','wide'):'')+
       tile('#/sugestoes','forum','Sugestões','ideias para o app','sug')+
       tile('#/compartilhar','share','Compartilhar o app','enviar o link a alguém','shr')+
+      tile('#/doar','heart','Apoiar o Cifra Smart','doação por Pix','wide don')+
       (nOff?tile('#/offline','cloud','Off-line',nOff+' repertório'+(nOff>1?'s':'')+' baixado'+(nOff>1?'s':''),'wide'):'')+
     '</nav></div>';
   {const sh=$('.tile.shr');if(sh)sh.onclick=e=>{e.preventDefault();shareApp()}}
+  {const dn=$('.tile.don');if(dn)dn.onclick=e=>{e.preventDefault();openDonate()}}
   $('.h-search').onsubmit=e=>{e.preventDefault();libState.q=$('#hq').value.trim();location.hash='#/biblioteca'};
   /* resultados enquanto digita */
   const res=$('#hres');
@@ -2249,17 +2258,19 @@ const EV={
   repertorio_excluido:['Excluiu repertório','repertorio'],repertorio_recebido:['Entrou num repertório pelo link','repertorio'],repertorio_saiu:['Saiu de um repertório','repertorio'],
   participante_removido:['Removeu participante','repertorio'],compartilhamento_encerrado:['Parou de compartilhar','repertorio'],
   audio_enviado:['Enviou áudio','musica'],audio_apagado:['Apagou áudio','musica'],rotulo_criado:['Criou rótulo','rotulo'],rotulo_apagado:['Apagou rótulo','rotulo'],
-  compositores_buscados:['Buscou compositores na internet','musica'],compositores_importados:['Importou compositores de planilha','musica']
+  compositores_buscados:['Buscou compositores na internet','musica'],compositores_importados:['Importou compositores de planilha','musica'],
+  doacao_informada:['Informou uma doação','doacao'],doacao_confirmada:['Confirmou o recebimento de uma doação','doacao'],doacao_desmarcada:['Desfez a confirmação de uma doação','doacao']
 };
 const EV_GRUPOS=[['','Todas as ações'],['acesso','Contas e acessos',['conta_criada','login','logout']],['perfil','Perfis e bloqueios',['perfil_alterado','usuario_bloqueado','usuario_reativado']],
   ['musica','Músicas',['compositores_buscados','compositores_importados','musica_incluida','musica_editada','musica_excluida','musica_restaurada','musica_apagada','audio_enviado','audio_apagado','rotulo_criado','rotulo_apagado']],
   ['aval','Validações e sugestões',['musica_validada','musica_recusada','sugestao_enviada','sugestao_aplicada','sugestao_descartada','sugestao_cancelada']],
-  ['rep','Repertórios',['repertorio_criado','repertorio_alterado','tom_repertorio_alterado','tons_repertorio_bloqueados','repertorio_renomeado','repertorio_excluido','repertorio_recebido','repertorio_saiu','participante_removido','compartilhamento_encerrado']]];
+  ['rep','Repertórios',['repertorio_criado','repertorio_alterado','tom_repertorio_alterado','tons_repertorio_bloqueados','repertorio_renomeado','repertorio_excluido','repertorio_recebido','repertorio_saiu','participante_removido','compartilhamento_encerrado']],['doacao','Doações',['doacao_informada','doacao_confirmada','doacao_desmarcada']]];
 const evState={periodo:'7',grupo:'',usuario:'',q:''};
 function evDetail(e){
   const d=e.detalhes||{},P=x=>PAPEL[x]||x;const out=[];
   if(e.acao==='perfil_alterado')out.push(P(d.de)+' → '+P(d.para));
   if(d.dispositivo)out.push(d.dispositivo);
+  if(/^doacao_/.test(e.acao))out.push((d.valor?brl(d.valor):'valor não informado')+(d.codigo?' | código '+d.codigo:''));
   if(d.situacao)out.push(d.situacao==='avaliacao'?'entrou em avaliação':'já validada');
   if(d.campos)out.push('mudou: '+d.campos.join(', '));
   if(d.titulo_antes)out.push('antes: “'+d.titulo_antes+'”');
@@ -2533,13 +2544,13 @@ async function songVideo(song,btn){
 }
 
 /* ====================== bolinha dourada da administração ====================== */
-let adminCounts={sug:0,forum:0};
+let adminCounts={sug:0,forum:0,don:0};
 async function refreshAdminCounts(){
   if(!isAdmin()){paintAdminDot();return}
   try{adminCounts=await be.adminCounts()}catch(e){}
   paintAdminDot();
 }
-function adminPending(){return isAdmin()?SONGS.filter(pendingSong).length+adminCounts.sug+adminCounts.forum:0}
+function adminPending(){return isAdmin()?SONGS.filter(pendingSong).length+adminCounts.sug+adminCounts.forum+(adminCounts.don||0):0}
 function paintAdminDot(){
   const n=adminPending(),b=$('#conta');if(!b)return;
   b.classList.toggle('dot',n>0);b.setAttribute('data-n',n>99?'99+':String(n));
@@ -2640,6 +2651,89 @@ async function viewTopic(id){
     if($('#fcs'))$('#fcs').onclick=async()=>{const v=$('#fct').value.trim();if(!v){$('#fct').focus();return}$('#fcs').disabled=true;try{const c=await be.comment(t.id,v);cs.push(c);t.ncom++;draw();toast('Comentário publicado')}catch(e){$('#fcs').disabled=false;toast(errMsg(e))}};
   };
   draw();
+}
+
+/* ====================== doação por Pix (aberta a todos; o registro fica no banco) ====================== */
+const PIX={chave:'cifrasmart26@gmail.com',nome:'ALESSANDRO M AMORIM',cidade:'CAMPO GRANDE',valores:[10,20,50]};
+/* BR Code do Pix (padrão EMV do Banco Central): campos ID + tamanho + valor, fechados pelo CRC16 */
+function pixCampo(id,v){return id+String(v.length).padStart(2,'0')+v}
+function pixCRC(s){let c=0xFFFF;for(let i=0;i<s.length;i++){c^=s.charCodeAt(i)<<8;for(let j=0;j<8;j++)c=(c&0x8000)?((c<<1)^0x1021):(c<<1);c&=0xFFFF}return c.toString(16).toUpperCase().padStart(4,'0')}
+function pixCodigo(valor,txid){
+  const p=pixCampo('00','01')+pixCampo('26',pixCampo('00','br.gov.bcb.pix')+pixCampo('01',PIX.chave))+pixCampo('52','0000')+pixCampo('53','986')+
+    (valor?pixCampo('54',(+valor).toFixed(2)):'')+pixCampo('58','BR')+pixCampo('59',PIX.nome)+pixCampo('60',PIX.cidade)+pixCampo('62',pixCampo('05',txid))+'6304';
+  return p+pixCRC(p);
+}
+function novoCodigoDoacao(){const A='ABCDEFGHJKLMNPQRSTUVWXYZ23456789';let s='CS';const r=new Uint32Array(6);crypto.getRandomValues(r);for(const x of r)s+=A[x%A.length];return s}
+const brl=v=>(+v).toLocaleString('pt-BR',{style:'currency',currency:'BRL'});
+let qrLib=null;
+function loadQR(){return qrLib||(qrLib=new Promise((ok,no)=>{if(window.qrcode)return ok(window.qrcode);const s=document.createElement('script');s.src='vendor/qrcode.min.js';s.onload=()=>ok(window.qrcode);s.onerror=()=>{qrLib=null;no(new Error('Não deu para carregar o QR Code. Use o código copia e cola.'))};document.head.appendChild(s)}))}
+async function qrSVG(text){const q=(await loadQR())(0,'M');q.addData(text);q.make();return q.createSvgTag({cellSize:4,margin:3,scalable:true,alt:'QR Code do Pix'})}
+
+function openDonate(){
+  const codigo=novoCodigoDoacao();let valor=0;
+  openModal(mHead('Apoiar o Cifra Smart','Sua doação ajuda a manter o app no ar para todo o ministério.')+
+    '<div class="don">'+
+      '<p class="don-l">Escolha um valor</p>'+
+      '<div class="don-vals" role="group" aria-label="Valor da doação">'+PIX.valores.map(v=>'<button type="button" class="chip" data-v="'+v+'">'+brl(v)+'</button>').join('')+
+        '<label class="don-outro"><span>Outro valor</span><input id="dv" type="text" inputmode="decimal" autocomplete="off" maxlength="9" placeholder="R$ 0,00" aria-label="Outro valor em reais"></label></div>'+
+      '<p class="don-h" id="dvh">Sem valor escolhido: você digita o valor no app do banco.</p>'+
+      '<div class="don-qr" id="dqr" aria-live="polite"><p class="hint">Gerando QR Code…</p></div>'+
+      '<div class="don-pix"><div><span>Recebedor</span><b>Alessandro M Amorim</b></div><div><span>Chave Pix (e-mail)</span><b>'+esc(PIX.chave)+'</b></div><div><span>Código da doação</span><b>'+codigo+'</b></div></div>'+
+      '<div class="btns"><button class="btn gold" id="dcp" type="button">'+IC.copy+' Copiar código Pix</button></div>'+
+      '<details class="don-cc"><summary>Ver o código copia e cola</summary><textarea id="dcc" readonly rows="4" aria-label="Código Pix copia e cola"></textarea></details>'+
+      '<form id="dfm" class="don-fm"><p class="don-l">Depois de fazer o Pix</p>'+
+        (logged()?'<p class="hint">A doação fica registrada no seu nome ('+esc(PERFIL.nome||PERFIL.email||'')+').</p>':'<div class="field"><label for="dnm">Seu nome (opcional)</label><input id="dnm" maxlength="80" autocomplete="name"></div>')+
+        '<div class="field"><label for="dms">Mensagem (opcional)</label><input id="dms" maxlength="300"></div>'+
+        '<div id="dmsg" class="tp-m" role="alert" hidden></div>'+
+        '<button class="btn" id="dok" type="submit">Já fiz a doação</button></form>'+
+    '</div>',
+  m=>{
+    const refresh=async()=>{
+      const cc=pixCodigo(valor,codigo);$('#dcc',m).value=cc;
+      $('#dvh',m).textContent=valor?'Valor no QR Code: '+brl(valor)+'.':'Sem valor escolhido: você digita o valor no app do banco.';
+      $$('.don-vals .chip',m).forEach(b=>b.classList.toggle('on',+b.dataset.v===valor&&!$('#dv',m).value));
+      try{$('#dqr',m).innerHTML=await qrSVG(cc)}catch(e){$('#dqr',m).innerHTML='<p class="hint">'+esc(e.message)+'</p>'}
+    };
+    $$('.don-vals .chip',m).forEach(b=>b.onclick=()=>{$('#dv',m).value='';valor=+b.dataset.v;refresh()});
+    $('#dv',m).oninput=e=>{const t=String(e.target.value).replace(/[^\d,.]/g,'');const v=Math.round(parseFloat(t.replace(/\.(?=\d{3}(\D|$))/g,'').replace(',','.'))*100)/100;valor=v>=1&&v<=100000?v:0;refresh()};
+    $('#dcp',m).onclick=async()=>{
+      const t=$('#dcc',m).value;let ok=false;
+      try{await navigator.clipboard.writeText(t);ok=true}catch(e){}
+      if(ok)toast('Código Pix copiado. Cole no app do seu banco, em Pix copia e cola.');
+      else{const d=$('.don-cc',m);d.open=true;const ta=$('#dcc',m);ta.focus();ta.select();toast('Selecione o código e copie (Ctrl+C ou segurar e copiar).')}
+    };
+    $('#dfm',m).onsubmit=async e=>{
+      e.preventDefault();const b=$('#dok',m),msg=$('#dmsg',m);msg.hidden=true;
+      if(!navigator.onLine){msg.hidden=false;msg.textContent='Sem internet agora. Quando voltar a conexão, toque de novo em “Já fiz a doação”.';return}
+      b.disabled=true;
+      try{
+        await be.doar({valor:valor||null,codigo,nome:$('#dnm',m)?$('#dnm',m).value:'',mensagem:$('#dms',m).value});
+        const agora=new Date();
+        $('.don',m).innerHTML='<div class="don-ok"><div class="don-ic">'+IC.heart+'</div><h4>Obrigado pela sua doação!</h4><p>Registramos'+(valor?' '+brl(valor):'')+' em '+agora.toLocaleDateString('pt-BR')+' às '+agora.toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'})+', com o código <b>'+codigo+'</b>.</p><p class="hint">Deus abençoe a sua generosidade.</p><div class="btns"><button class="btn gold" type="button" id="dfe">Fechar</button></div></div>';
+        $('#dfe',m).onclick=closeModal;
+      }catch(err){b.disabled=false;msg.hidden=false;msg.textContent=errMsg(err)}
+    };
+    refresh();
+  });
+}
+
+/* Administração: lista de doações (só Administrador Master) */
+async function drawDonations(){
+  const box=$('#dons');if(!box)return;
+  let list=[];try{list=await be.doacoes()}catch(e){box.innerHTML='<p class="msg err">'+esc(errMsg(e))+'</p>';return}
+  const conf=list.filter(d=>d.status==='confirmada'),pend=list.filter(d=>d.status!=='confirmada');
+  const soma=a=>a.reduce((t,d)=>t+(+d.valor||0),0);
+  const quem=d=>d.usuario_id?(d.usuario_nome||d.usuario_email||'(conta sem nome)')+(d.usuario_email&&d.usuario_nome?' | '+d.usuario_email:''):(d.nome_informado?d.nome_informado+' (sem conta)':'Anônimo (sem conta)');
+  const row=d=>'<div class="u" data-did="'+d.id+'"><div><b>'+(d.valor?brl(d.valor):'valor não informado')+'</b> <span class="pill'+(d.status==='confirmada'?' adm':'')+'">'+(d.status==='confirmada'?'recebida':'aguardando conferência')+'</span>'+
+    '<div class="e">'+esc([new Date(d.criado_em).toLocaleString('pt-BR',{dateStyle:'short',timeStyle:'short'}),quem(d),'código '+d.codigo].join(' | '))+'</div>'+
+    (d.mensagem?'<div class="e">“'+esc(d.mensagem)+'”</div>':'')+'</div>'+
+    '<div class="acts">'+(d.status==='confirmada'?'<button class="btn ghost" data-dc="0">Desfazer</button>':'<button class="btn gold" data-dc="1">Confirmar recebimento</button>')+'</div></div>';
+  box.innerHTML='<p class="hint">Quem doa informa no app; o dinheiro cai na conta da chave '+esc(PIX.chave)+'. Confira no extrato pelo <b>código da doação</b> (vai no Pix) e marque como recebida.</p>'+
+    '<div class="don-sum"><div><span>Recebidas</span><b>'+brl(soma(conf))+'</b><small>'+conf.length+' doaç'+(conf.length===1?'ão':'ões')+'</small></div><div><span>Aguardando conferência</span><b>'+brl(soma(pend))+'</b><small>'+pend.length+' doaç'+(pend.length===1?'ão':'ões')+'</small></div></div>'+
+    (list.length?list.map(row).join(''):'<p class="hint">Nenhuma doação registrada ainda.</p>');
+  $$('#dons [data-did]').forEach(el=>{const d=list.find(x=>x.id===el.dataset.did);const b=$('[data-dc]',el);
+    b.onclick=async()=>{b.disabled=true;try{await be.confirmarDoacao(d.id,b.dataset.dc==='1');toast(b.dataset.dc==='1'?'Doação marcada como recebida':'Confirmação desfeita');await drawDonations();refreshAdminCounts()}catch(e){b.disabled=false;toast(errMsg(e))}};
+  });
 }
 
 /* inicia o app depois que todas as partes foram carregadas */

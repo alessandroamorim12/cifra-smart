@@ -1,0 +1,3 @@
+-- Doações por Pix: tabela sem acesso direto; registro por cs_registrar_doacao (visitante ou logado),
+-- lista e confirmação só pelo Administrador Master (cs_doacoes_lista, cs_doacoes_pendentes, cs_confirmar_doacao).
+-- Aplicada no Supabase em 27/12/2026 com o nome cifra_smart_doacoes.
