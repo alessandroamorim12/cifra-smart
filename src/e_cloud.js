@@ -117,7 +117,8 @@ async function viewAdmin(){
     '<h3 class="grp">Sugestões de correção</h3><div id="as" class="users"><p class="hint">Carregando…</p></div>'+
     '<h3 class="grp">Pessoas <small id="ucount"></small></h3><p class="hint">Quem cria conta já entra como <b>colaborador</b>: envia músicas e sugere correções (que passam pela avaliação) e monta e compartilha repertórios. <b>Administradores</b> validam músicas e aplicam sugestões. Só o <b>Administrador Master</b> muda o perfil das pessoas.</p>'+
     '<div class="search usearch"><input id="uq" type="search" placeholder="Buscar pessoa por nome ou e-mail" aria-label="Buscar pessoa" autocomplete="off"></div><div id="us" class="users"><p class="hint">Carregando…</p></div>'+
-    (isMaster()?'<h3 class="grp">Doações <small>só o Administrador Master vê</small></h3><div id="dons" class="users"><p class="hint">Carregando…</p></div>':'')+
+    (isMaster()?'<h3 class="grp">Doações <small>só o Administrador Master vê</small></h3><div id="dons" class="users"><p class="hint">Carregando…</p></div>'+
+      '<h3 class="grp">Dados do Pix <small>só o Administrador Master vê</small></h3><div id="pixcfg"><p class="hint">Carregando…</p></div>':'')+
     '<h3 class="grp">Compositores</h3><div id="cmp"></div>'+
     '<h3 class="grp">Vídeos e áudios</h3><div id="vds"></div>'+
     '<h3 class="grp">Acervo</h3><p class="hint">'+SONGS.filter(s=>!pendingSong(s)).length+' músicas validadas na nuvem. Para carregar o acervo inicial, escolha o arquivo <b>acervo-inicial.json</b> da pasta do projeto. Músicas que já existem não são sobrescritas.</p>'+
@@ -162,7 +163,7 @@ async function viewAdmin(){
     });
   };
   $('#uq').oninput=e=>{uq=e.target.value;draw()};
-  drawQueue();drawComposers();drawVideos();if(isMaster())drawDonations();
+  drawQueue();drawComposers();drawVideos();if(isMaster()){drawDonations();drawPixConfig()}
   try{list=await be.perfis();list.forEach(p=>PERFIS_CACHE[p.id]=p.nome||p.email||'');store.set('perfisNomes',PERFIS_CACHE);draw();drawQueue()}catch(e){$('#us').innerHTML='<p class="msg err">'+esc(errMsg(e))+'</p>'}
   try{sugs=await be.suggestions();drawSugs()}catch(e){$('#as').innerHTML='<p class="msg err">'+esc(errMsg(e))+'</p>'}
 }

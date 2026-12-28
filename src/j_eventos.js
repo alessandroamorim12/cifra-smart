@@ -17,17 +17,18 @@ const EV={
   participante_removido:['Removeu participante','repertorio'],compartilhamento_encerrado:['Parou de compartilhar','repertorio'],
   audio_enviado:['Enviou áudio','musica'],audio_apagado:['Apagou áudio','musica'],rotulo_criado:['Criou rótulo','rotulo'],rotulo_apagado:['Apagou rótulo','rotulo'],
   compositores_buscados:['Buscou compositores na internet','musica'],compositores_importados:['Importou compositores de planilha','musica'],
-  doacao_informada:['Informou uma doação','doacao'],doacao_confirmada:['Confirmou o recebimento de uma doação','doacao'],doacao_desmarcada:['Desfez a confirmação de uma doação','doacao']
+  doacao_copiou:['Copiou o código Pix','doacao'],doacao_informada:['Informou uma doação','doacao'],pix_config_alterada:['Alterou os dados do Pix','doacao'],doacao_confirmada:['Confirmou o recebimento de uma doação','doacao'],doacao_desmarcada:['Desfez a confirmação de uma doação','doacao']
 };
 const EV_GRUPOS=[['','Todas as ações'],['acesso','Contas e acessos',['conta_criada','login','logout']],['perfil','Perfis e bloqueios',['perfil_alterado','usuario_bloqueado','usuario_reativado']],
   ['musica','Músicas',['compositores_buscados','compositores_importados','musica_incluida','musica_editada','musica_excluida','musica_restaurada','musica_apagada','audio_enviado','audio_apagado','rotulo_criado','rotulo_apagado']],
   ['aval','Validações e sugestões',['musica_validada','musica_recusada','sugestao_enviada','sugestao_aplicada','sugestao_descartada','sugestao_cancelada']],
-  ['rep','Repertórios',['repertorio_criado','repertorio_alterado','tom_repertorio_alterado','tons_repertorio_bloqueados','repertorio_renomeado','repertorio_excluido','repertorio_recebido','repertorio_saiu','participante_removido','compartilhamento_encerrado']],['doacao','Doações',['doacao_informada','doacao_confirmada','doacao_desmarcada']]];
+  ['rep','Repertórios',['repertorio_criado','repertorio_alterado','tom_repertorio_alterado','tons_repertorio_bloqueados','repertorio_renomeado','repertorio_excluido','repertorio_recebido','repertorio_saiu','participante_removido','compartilhamento_encerrado']],['doacao','Doações',['doacao_copiou','doacao_informada','doacao_confirmada','doacao_desmarcada','pix_config_alterada']]];
 const evState={periodo:'7',grupo:'',usuario:'',q:''};
 function evDetail(e){
   const d=e.detalhes||{},P=x=>PAPEL[x]||x;const out=[];
   if(e.acao==='perfil_alterado')out.push(P(d.de)+' → '+P(d.para));
   if(d.dispositivo)out.push(d.dispositivo);
+  if(e.acao==='pix_config_alterada'){const a=d.antes||{},b=d.depois||{};['chave','nome','cidade'].forEach(k=>{if(a[k]!==b[k])out.push(({chave:'Chave',nome:'Recebedor',cidade:'Cidade'})[k]+': '+(a[k]||'—')+' → '+(b[k]||'—'))});if(JSON.stringify(a.valores)!==JSON.stringify(b.valores))out.push('Valores: '+(a.valores||[]).map(brl).join(', ')+' → '+(b.valores||[]).map(brl).join(', '))}
   if(/^doacao_/.test(e.acao))out.push((d.valor?brl(d.valor):'valor não informado')+(d.codigo?' | código '+d.codigo:''));
   if(d.situacao)out.push(d.situacao==='avaliacao'?'entrou em avaliação':'já validada');
   if(d.campos)out.push('mudou: '+d.campos.join(', '));

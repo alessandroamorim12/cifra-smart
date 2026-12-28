@@ -134,6 +134,9 @@ function makeBackend(){
     async doar(d){return ok(await sb.rpc('cs_registrar_doacao',{p_valor:d.valor,p_codigo:d.codigo,p_nome:d.nome||null,p_mensagem:d.mensagem||null}))},
     async doacoes(){return ok(await sb.rpc('cs_doacoes_lista'))||[]},
     async confirmarDoacao(id,sim){ok(await sb.rpc('cs_confirmar_doacao',{p_id:id,p_ok:!!sim}))},
+    async doacaoCopiou(d){return ok(await sb.rpc('cs_doacao_copiou',{p_valor:d.valor,p_codigo:d.codigo}))},
+    async pixConfig(){return ok(await sb.rpc('cs_pix_config'))},
+    async salvarPix(c){return ok(await sb.rpc('cs_pix_config_salvar',{p:c}))},
     /* fórum de sugestões do aplicativo */
     async topics(){return ok(await sb.from('cs_forum_topicos').select('*').order('criado_em',{ascending:false}).limit(500)).map(toTopic)},
     async topic(id){const r=ok(await sb.from('cs_forum_topicos').select('*').eq('id',id).maybeSingle());return r?toTopic(r):null},
