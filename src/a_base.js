@@ -86,11 +86,11 @@ const tagOrder=t=>{const x=TAGS.find(g=>g.nome===t);return x?x.ordem:500};
 const sortTags=a=>a.slice().sort((x,y)=>tagOrder(x)-tagOrder(y)||x.localeCompare(y,'pt-BR'));
 
 /* ====================== banco (Supabase) ====================== */
-const toSong=r=>({id:r.id,t:r.titulo,a:r.artista||'',comp:r.compositor||'',capo:r.capo||0,video:r.video||'',k:r.tom||'',intro:r.intro||'',note:r.nota||'',raw:r.cifra||[],tags:r.rotulos||[],c:r.categoria||null,review:r.revisar||[],src:r.origem||'',rev:r.rev,upd:r.atualizado_em,del:!!r.excluido,st:r.status||'aprovada',by:r.criado_por||null});
-const toRow=s=>({id:s.id,titulo:s.t,artista:s.a||'',compositor:s.comp||'',capo:+s.capo||0,video:s.video||null,tom:s.k||'',intro:s.intro||'',nota:s.note||'',cifra:s.raw||[],rotulos:s.tags||[],categoria:s.c||null,revisar:s.review||[],origem:s.src||null,excluido:!!s.del});
+const toSong=r=>({id:r.id,t:r.titulo,a:r.artista||'',comp:r.compositor||'',capo:r.capo||0,bpm:r.bpm||null,ts:r.compasso||null,video:r.video||'',k:r.tom||'',intro:r.intro||'',note:r.nota||'',raw:r.cifra||[],tags:r.rotulos||[],c:r.categoria||null,review:r.revisar||[],src:r.origem||'',rev:r.rev,upd:r.atualizado_em,del:!!r.excluido,st:r.status||'aprovada',by:r.criado_por||null});
+const toRow=s=>({id:s.id,titulo:s.t,artista:s.a||'',compositor:s.comp||'',capo:+s.capo||0,bpm:+s.bpm||null,compasso:s.ts||null,video:s.video||null,tom:s.k||'',intro:s.intro||'',nota:s.note||'',cifra:s.raw||[],rotulos:s.tags||[],categoria:s.c||null,revisar:s.review||[],origem:s.src||null,excluido:!!s.del});
 const toSet=r=>({id:r.id,name:r.nome,date:r.data,type:r.tipo,items:r.itens||[],owner:r.criado_por,upd:r.atualizado_em,del:!!r.excluido,token:r.token||null});
 const fromSet=s=>({id:s.id,nome:s.name,data:s.date||null,tipo:s.type||null,itens:s.items||[],excluido:!!s.del});
-const SUG_FIELDS=['titulo','artista','compositor','capo','video','tom','intro','nota','cifra','rotulos','categoria'];
+const SUG_FIELDS=['titulo','artista','compositor','capo','bpm','compasso','video','tom','intro','nota','cifra','rotulos','categoria'];
 const toTopic=r=>({id:r.id,by:r.autor,byName:r.autor_nome||'',tipo:r.tipo,t:r.titulo,txt:r.texto||'',sit:r.situacao,resp:r.resposta||'',hid:!!r.oculto,votes:r.votos||0,ncom:r.comentarios||0,at:r.criado_em,upd:r.atualizado_em});
 const toComment=r=>({id:r.id,tid:r.topico_id,by:r.autor,byName:r.autor_nome||'',txt:r.texto,hid:!!r.oculto,at:r.criado_em});
 const toSug=r=>({id:r.id,sid:r.musica_id,data:r.dados||{},by:r.autor,byName:r.autor_nome||'',at:r.criado_em});

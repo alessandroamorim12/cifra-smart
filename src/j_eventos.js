@@ -32,6 +32,7 @@ function evDetail(e){
   if(/^doacao_/.test(e.acao))out.push((d.valor?brl(d.valor):'valor não informado')+(d.codigo?' | código '+d.codigo:''));
   if(d.situacao)out.push(d.situacao==='avaliacao'?'entrou em avaliação':'já validada');
   if(d.campos)out.push('mudou: '+d.campos.join(', '));
+  if('bpm_depois' in d||'compasso_depois' in d)out.push('andamento: '+(d.bpm_antes?d.bpm_antes+' BPM':'sem')+(d.compasso_antes?' '+d.compasso_antes:'')+' → '+(d.bpm_depois?d.bpm_depois+' BPM':'sem')+(d.compasso_depois?' '+d.compasso_depois:''));
   if(d.titulo_antes)out.push('antes: “'+d.titulo_antes+'”');
   if(d.nome_antes)out.push('antes: “'+d.nome_antes+'”');
   if(d.musicas!=null&&/^repertorio_(alterado|criado)$/.test(e.acao))out.push(d.musicas+' música'+(d.musicas==1?'':'s')+(d.alteracoes>1?', '+d.alteracoes+' alterações seguidas':''));

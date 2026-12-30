@@ -30,14 +30,17 @@ function printSetlist(sl){
 
 /* ====================== palco ====================== */
 let wakeLock=null;
-async function keepAwake(on){try{if(on&&'wakeLock' in navigator){wakeLock=await navigator.wakeLock.request('screen')}else if(!on&&wakeLock){await wakeLock.release();wakeLock=null}}catch(e){}}
+/* tela acesa enquanto houver motivo: modo palco ou pad/metrônomo tocando */
+const wakeWhy=new Set();
+async function keepAwake(on,why='palco'){on?wakeWhy.add(why):wakeWhy.delete(why);try{if(wakeWhy.size&&!wakeLock&&'wakeLock' in navigator){wakeLock=await navigator.wakeLock.request('screen');wakeLock.addEventListener('release',()=>{wakeLock=null})}else if(!wakeWhy.size&&wakeLock){const w=wakeLock;wakeLock=null;await w.release()}}catch(e){}}
 function viewStage(sid,start){
   const sl=setlists.find(s=>s.id===sid);if(!sl||!sl.items.length){location.hash='#/r';return}
-  document.body.classList.add('immersive');
+  document.body.classList.add('immersive','palco');
   let i=Math.min(start,sl.items.length-1),page=0,res=null,locked=false;
   view.innerHTML='<div class="stage" id="stg"><header class="shd" id="shd" aria-live="polite"></header><div class="sheetwrap" id="wrap"><div class="tapl" id="tl"></div><div class="tapr" id="tr"></div><div class="sheet" id="sheet"></div></div>'+
     '<nav class="rail" aria-label="Navegação do palco"><div class="grp"><button id="ex" aria-label="Sair do modo palco">✕</button><button id="lk" class="lock" aria-pressed="false" aria-label="Travar toque na tela">🔓</button></div>'+
     '<div class="grp tk" id="tkg"><button id="tkb" aria-label="Tom e capo desta música"></button></div>'+
+    '<div class="grp"><button id="som" class="som" aria-label="Pad e metrônomo">♪</button></div>'+
     '<div class="grp zm"><button id="zp" aria-label="Aumentar a cifra">A+</button><span id="zz" role="button" tabindex="0" title="Toque para ajustar à tela"></span><button id="zm" aria-label="Diminuir a cifra">A−</button></div>'+
     '<div class="grp pag"><button id="pu" aria-label="Página acima">▲</button><span id="pp"></span><button id="pd" aria-label="Página abaixo">▼</button></div>'+
     '<div class="grp"><button id="sp" aria-label="Música anterior">⏮</button><span id="pos"></span><button id="sn" aria-label="Próxima música">⏭</button></div></nav></div>';
@@ -51,6 +54,7 @@ function viewStage(sid,start){
     sheet.innerHTML=s?songHTML(s,itemSemi(s,it),playCapo(sl,s,it))+foot:'';
     $('#tkb').innerHTML=s?'<small>Tom'+(canKeys(sl)?'':' 🔒')+'</small><b>'+esc(itemTom(s,it))+'</b><small>'+(playCapo(sl,s,it)?'capo '+playCapo(sl,s,it):'sem capo')+'</small>':'';$('#tkb').disabled=!s;
     $('#sp').disabled=i===0;$('#sn').disabled=i===sl.items.length-1;
+    SOM.song(s,s?itemSemi(s,it):0);
     layout();wrap.scrollTop=0;
   };
   const unwatch=watchSize($('#stg'),()=>layout());
@@ -86,6 +90,7 @@ function viewStage(sid,start){
       if(ch)saveSets(sl);load()};
     openModal('<h3>'+esc(s.t)+'</h3><p class="hint">Tom deste repertório: <b>'+esc(itemTom(s,it))+'</b>'+(itemSemi(s,it)?' (no acervo: '+esc(keyName(s,0))+')':'')+'</p><div class="btns"><button class="btn'+(canKeys(sl)?' gold':'')+'" id="tk-t">'+(canKeys(sl)?'Mudar o tom':'Tom travado 🔒')+'</button><button class="btn" id="tk-c">Capo</button></div>',
       m=>{$('#tk-t',m).onclick=()=>{closeModal();pickKey(s,st,after)};$('#tk-c',m).onclick=()=>{closeModal();pickCapo(s,st,after)}})};
+  $('#som').onclick=()=>{if(!locked)SOM.toggle()};
   $('#pu').onclick=prev;$('#pd').onclick=next;$('#sp').onclick=()=>song(-1);$('#sn').onclick=()=>song(1);
   let sx=0,sy=0;wrap.addEventListener('touchstart',e=>{const t0=e.touches[0];sx=t0.clientX;sy=t0.clientY},{passive:true});
   wrap.addEventListener('touchend',e=>{if(locked)return;const t1=e.changedTouches[0];const dx=t1.clientX-sx,dy=t1.clientY-sy;if(Math.abs(dx)>60&&Math.abs(dx)>Math.abs(dy)*1.5){dx<0?next():prev()}},{passive:true});
@@ -93,7 +98,7 @@ function viewStage(sid,start){
   const vis=()=>{if(document.visibilityState==='visible')keepAwake(true)};
   document.addEventListener('keydown',key);window.addEventListener('resize',rs);vv&&vv.addEventListener('resize',rs);document.addEventListener('visibilitychange',vis);keepAwake(true);
   try{document.documentElement.requestFullscreen&&document.documentElement.requestFullscreen().catch(()=>{})}catch(e){}
-  cleanup=()=>{unwatch();document.removeEventListener('keydown',key);window.removeEventListener('resize',rs);vv&&vv.removeEventListener('resize',rs);document.removeEventListener('visibilitychange',vis);keepAwake(false);try{document.fullscreenElement&&document.exitFullscreen()}catch(e){}};
+  cleanup=()=>{unwatch();SOM.song(null);document.removeEventListener('keydown',key);window.removeEventListener('resize',rs);vv&&vv.removeEventListener('resize',rs);document.removeEventListener('visibilitychange',vis);keepAwake(false);try{document.fullscreenElement&&document.exitFullscreen()}catch(e){}};
   load();
 }
 

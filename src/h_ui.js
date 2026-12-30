@@ -22,6 +22,7 @@ const IC=(()=>{
     note:'<path d="M9 18V5l11-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="17" cy="16" r="3"/>',
     cross:'<path d="M12 2v20M7 7h10"/>',
     fork:'<path d="M8 2v8a4 4 0 0 0 8 0V2"/><path d="M12 14v8"/>',
+    wave:'<path d="M3 12h2l2-6 3 13 3-10 2 6 2-3h4"/>',
     word:'<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/><path d="m8 12 1.3 5 1.7-4 1.7 4 1.3-5"/>',
     close:'<path d="M6 6l12 12M18 6 6 18"/>',
     grid:'<path d="M7 4v16M11 4v16M15 4v16M7 8h8M7 12h8"/><circle cx="11" cy="10" r="1.4" fill="currentColor"/>',
@@ -58,6 +59,7 @@ function viewHome(){
       tile('#/missa','cross','Missa',nM+' músicas por parte')+
       tile('#/r','list','Repertórios',nR+' montados')+
       tile('#/afinador','fork','Afinador','violão, guitarra e baixo')+
+      tile('#/som','wave','Pad e metrônomo','no tom da música','wide som')+
       (canEdit()?tile('#/enviar','up','Enviar músicas','PDF, Word ou link','wide'):'')+
       tile('#/sugestoes','forum','Sugestões','ideias para o app','sug')+
       tile('#/compartilhar','share','Compartilhar o app','enviar o link a alguém','shr')+
@@ -66,6 +68,7 @@ function viewHome(){
     '</nav></div>';
   {const sh=$('.tile.shr');if(sh)sh.onclick=e=>{e.preventDefault();shareApp()}}
   {const dn=$('.tile.don');if(dn)dn.onclick=e=>{e.preventDefault();openDonate()}}
+  {const so=$('.tile.som');if(so)so.onclick=e=>{e.preventDefault();SOM.open()}}
   $('.h-search').onsubmit=e=>{e.preventDefault();libState.q=$('#hq').value.trim();location.hash='#/biblioteca'};
   /* resultados enquanto digita */
   const res=$('#hres');

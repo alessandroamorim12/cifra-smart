@@ -4,7 +4,7 @@ function route(){
   if(cleanup){cleanup();cleanup=null}
   closeModal();
   const h=location.hash.slice(1)||'/';const [path,qs]=h.split('?');const q=new URLSearchParams(qs||'');const parts=path.split('/').filter(Boolean);
-  document.body.classList.remove('immersive','home');const oldZ=$('.lzoom');oldZ&&oldZ.remove();
+  document.body.classList.remove('immersive','home','palco');const oldZ=$('.lzoom');oldZ&&oldZ.remove();
   const tab=parts[0]==='r'||parts[0]==='palco'||parts[0]==='offline'?'rep':parts[0]==='afinador'?'tun':parts[0]==='missa'?'missa':parts[0]==='biblioteca'||parts[0]==='m'?'lib':'';
   $$('.tabs a').forEach(a=>a.classList.toggle('on',a.dataset.tab===tab));
   window.scrollTo(0,0);
@@ -20,6 +20,7 @@ function route(){
   if(parts[0]==='offline')return viewOffline();
   if(parts[0]==='admin')return isAdmin()?viewAdmin():viewLibrary();
   if(parts[0]==='eventos')return isMaster()?viewEvents():viewLibrary();
+  if(parts[0]==='som'){location.replace(location.pathname+'#/');setTimeout(SOM.open,50);return}
   if(parts[0]==='doar'){location.replace(location.pathname+'#/');setTimeout(openDonate,50);return}
   if(parts[0]==='compartilhar'){location.replace(location.pathname+'#/');setTimeout(shareApp,50);return}
   if(parts[0]==='sugestoes')return parts[1]?viewTopic(decodeURIComponent(parts[1])):viewForum();
@@ -144,6 +145,7 @@ function viewSong(id,q){
       '<div class="pill hidden" id="pager"><button data-p="-1" aria-label="Página anterior">‹</button><span class="rl" id="pg"></span><button data-p="1" aria-label="Próxima página">›</button></div>'+
       '<button class="pill pb" id="cdt" aria-pressed="false" aria-label="Mostrar desenhos dos acordes"><small>Acordes</small><b>'+IC.grid+'</b></button>'+
       '<button class="pill pb vid'+(song.video?' has':'')+'" id="vid" aria-label="Ouvir ou ver a música no YouTube"><small>Ouvir</small><b>▶</b></button>'+
+      '<button class="pill pb som" id="somb" aria-label="Pad e metrônomo"><small>Pad</small><b>♪</b></button>'+
       '<button class="pill pb more" id="smore" aria-label="Mais opções da música" aria-haspopup="dialog">⋯</button>'+
     '</div><div id="nt"></div><div id="cds"></div></header>'+
     '<div class="sheetwrap" id="wrap"><div class="sheet" id="sheet"></div></div></section>';
@@ -171,6 +173,7 @@ function viewSong(id,q){
     $('#cdt').setAttribute('aria-pressed',showDiagrams?'true':'false');$('#cdt').classList.toggle('on',showDiagrams);$('#cdt').setAttribute('aria-label',showDiagrams?'Ocultar desenhos dos acordes':'Mostrar desenhos dos acordes');
     $('#cds').innerHTML=showDiagrams?chordStrip(song,st.semi,st.capo):'';
     sheet.innerHTML=songHTML(song,st.semi,st.capo);layout();
+    SOM.song(song,st.semi);
   };
   const head=$('#shead');
   const layout=()=>{
@@ -193,6 +196,7 @@ function viewSong(id,q){
   $('#capo').onclick=()=>pickCapo(song,st,()=>{save();render()});
   $('#cdt').onclick=()=>{showDiagrams=!showDiagrams;store.set('diagramas',showDiagrams);render()};
   $('#vid').onclick=()=>songVideo(song,$('#vid'));
+  $('#somb').onclick=()=>SOM.toggle();
 
   $('#smore').onclick=()=>openModal(mHead(song.t,[song.a,'Tom '+keyName(song,st.semi)+(st.capo?', capo '+st.capo:'')].filter(Boolean).join(' | '))+
     mGroup([mItem('m-aa','text','Exibição','notação, acidentes, repetições'),mItem('m-share','share','Compartilhar','link, PDF ou cifra em texto'),mItem('m-pdf','pdf','Baixar PDF','esta música, no tom atual'),mItem('m-add','plus','Adicionar a um repertório','com o tom e o capo atuais')])+
@@ -209,7 +213,7 @@ function viewSong(id,q){
   const key=e=>{if($('#modal').hidden===false||/input|textarea|select/i.test(e.target.tagName))return;if(['ArrowRight','PageDown',' ','ArrowDown'].includes(e.key)){e.preventDefault();turn(1)}else if(['ArrowLeft','PageUp','ArrowUp'].includes(e.key)){e.preventDefault();turn(-1)}};
   let t;const rs=()=>{clearTimeout(t);t=setTimeout(layout,120)};
   document.addEventListener('keydown',key);window.addEventListener('resize',rs);
-  cleanup=()=>{unwatch();closeMini();document.removeEventListener('keydown',key);window.removeEventListener('resize',rs)};
+  cleanup=()=>{unwatch();closeMini();SOM.song(null);document.removeEventListener('keydown',key);window.removeEventListener('resize',rs)};
   render();
 }
 
@@ -224,6 +228,8 @@ function openEditor(song){
     '<div class="grid2"><div class="field"><label for="ft">Título</label><input id="ft" value="'+esc(s.t)+'"></div><div class="field"><label for="fa">Artista ou comunidade</label><input id="fa" value="'+esc(s.a)+'"></div><div class="field"><label for="fc">Composição (quem escreveu)</label><input id="fc" value="'+esc(s.comp||'')+'" placeholder="ex.: Pe. Zezinho"></div>'+
     '<div class="field"><label for="fk">Tom (como a música soa)</label><input id="fk" value="'+esc(s.k?keyName(s,0):'')+'" placeholder="Ex.: D, Em"></div>'+
     '<div class="field"><label for="fcp">Capotraste</label><select id="fcp">'+capoOpts(s.capo||0)+'</select></div>'+
+    '<div class="field"><label for="fbpm">Andamento padrão (BPM)</label><input id="fbpm" type="text" inputmode="numeric" maxlength="3" value="'+(s.bpm||'')+'" placeholder="Ex.: 72 (vazio = sem padrão)"></div>'+
+    '<div class="field"><label for="fts">Compasso</label><select id="fts"><option value="">Sem padrão</option>'+['2/4','3/4','4/4','6/8'].map(c=>'<option'+(s.ts===c?' selected':'')+'>'+c+'</option>').join('')+'</select></div>'+
     '<p class="fhint ftone" id="fsnd" role="status"></p>'+
     '<div class="field"><label for="fi">Intro</label><input id="fi" value="'+esc(s.intro)+'"></div>'+
     '<div class="field"><label for="fv">Vídeo ou áudio (link do YouTube)</label><input id="fv" inputmode="url" value="'+esc(s.video?'https://youtu.be/'+s.video:'')+'" placeholder="Deixe vazio que o app procura"></div></div>'+
@@ -248,8 +254,9 @@ function openEditor(song){
     if($('#dl'))$('#dl').onclick=()=>askConfirm(pendingSong(song)?'Recusar “'+song.t+'”? A música é apagada junto com os rótulos novos que vieram com ela e sai dos repertórios.':'Excluir “'+song.t+'” do acervo de todos?',async()=>{try{if(pendingSong(song)){await rejectSong(song);closeModal()}else{const d=Object.assign({},song,{del:true});await be.saveSongs([d]);mergeSongs([Object.assign(d,{upd:new Date().toISOString()})])}location.hash='#/'}catch(e){toast(errMsg(e))}});
     $('#sv').onclick=async()=>{
       detect();const vid=ytId($('#fv').value.trim());if($('#fv').value.trim()&&!vid){toast('Link do YouTube não reconhecido');return}
+      const bt=$('#fbpm').value.trim(),bpm=bt?+bt.replace(/\D/g,''):null;if(bt&&!(bpm>=30&&bpm<=240)){toast('Andamento: use um número entre 30 e 240 BPM, ou deixe vazio');$('#fbpm').focus();return}
       const rt=retune({raw:$('#fr').value.replace(/\t/g,'        ').split(/\r?\n/).map(l=>l.trimEnd()),intro:$('#fi').value.trim()},$('#fk').value.trim(),$('#fcp').value,wkNow());
-      const d={t:$('#ft').value.trim()||'Sem título',a:$('#fa').value.trim(),comp:$('#fc').value.trim(),k:rt.k,capo:rt.capo,video:vid||(song&&!$('#fv').value.trim()?'':(song&&song.video)||''),intro:rt.intro,raw:rt.raw,tags:sortTags([...sel]),review:[]};
+      const d={t:$('#ft').value.trim()||'Sem título',a:$('#fa').value.trim(),comp:$('#fc').value.trim(),k:rt.k,capo:rt.capo,bpm,ts:$('#fts').value||null,video:vid||(song&&!$('#fv').value.trim()?'':(song&&song.video)||''),intro:rt.intro,raw:rt.raw,tags:sortTags([...sel]),review:[]};
       const out=isNew?Object.assign({id:CSImport.slugify(d.t,new Set(cacheSongs.map(x=>x.id))),c:null,src:'Cadastro manual',isNew:true},d):Object.assign({},song,d);
       $('#sv').disabled=true;$('#sv').textContent='Salvando…';
       try{const r=await saveSongEdits([out]);closeModal();
