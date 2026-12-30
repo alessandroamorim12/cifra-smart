@@ -1,9 +1,12 @@
 /* ====================== roteador ====================== */
 const view=$('#view');let cleanup=null;
+let lastKind='';
 function route(){
   if(cleanup){cleanup();cleanup=null}
   closeModal();
   const h=location.hash.slice(1)||'/';const [path,qs]=h.split('?');const q=new URLSearchParams(qs||'');const parts=path.split('/').filter(Boolean);
+  /* saiu da música ou do palco para outra tela: o pad e o metrônomo param (entre músicas do repertório continuam) */
+  {const kind=parts[0]==='m'||parts[0]==='palco'?'musica':'outra';if(lastKind==='musica'&&kind!=='musica')SOM.stopAll();lastKind=kind}
   document.body.classList.remove('immersive','home','palco');const oldZ=$('.lzoom');oldZ&&oldZ.remove();
   const tab=parts[0]==='r'||parts[0]==='palco'||parts[0]==='offline'?'rep':parts[0]==='afinador'?'tun':parts[0]==='missa'?'missa':parts[0]==='biblioteca'||parts[0]==='m'?'lib':'';
   $$('.tabs a').forEach(a=>a.classList.toggle('on',a.dataset.tab===tab));

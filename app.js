@@ -550,10 +550,13 @@ function chordproToRaw(text){
 
 /* ====================== roteador ====================== */
 const view=$('#view');let cleanup=null;
+let lastKind='';
 function route(){
   if(cleanup){cleanup();cleanup=null}
   closeModal();
   const h=location.hash.slice(1)||'/';const [path,qs]=h.split('?');const q=new URLSearchParams(qs||'');const parts=path.split('/').filter(Boolean);
+  /* saiu da música ou do palco para outra tela: o pad e o metrônomo param (entre músicas do repertório continuam) */
+  {const kind=parts[0]==='m'||parts[0]==='palco'?'musica':'outra';if(lastKind==='musica'&&kind!=='musica')SOM.stopAll();lastKind=kind}
   document.body.classList.remove('immersive','home','palco');const oldZ=$('.lzoom');oldZ&&oldZ.remove();
   const tab=parts[0]==='r'||parts[0]==='palco'||parts[0]==='offline'?'rep':parts[0]==='afinador'?'tun':parts[0]==='missa'?'missa':parts[0]==='biblioteca'||parts[0]==='m'?'lib':'';
   $$('.tabs a').forEach(a=>a.classList.toggle('on',a.dataset.tab===tab));
@@ -2944,7 +2947,7 @@ function padToggle(){padOn=!padOn;padOn?padStart(false):padStop();awake();draw()
 /* ---------- metrônomo ---------- */
 function sched(){const per=60/S.bpm,[n,acc]=COMP[S.comp];while(next<A.currentTime+.12){if(beat>=n)beat=0;const lv=beat===0?2:acc.includes(beat)?1:0;E.click(next,lv,S.som);queue.push({t:next,b:beat});next+=per;beat=(beat+1)%n}}
 function vis(){const now=A.currentTime;let last=null;while(queue.length&&queue[0].t<=now)last=queue.shift();if(last)pulse(last.b);raf=requestAnimationFrame(vis)}
-function pulse(b){lastBeat=b;$$('.sd-dots i').forEach((d,i)=>d.classList.toggle('hit',i===b));const ch=$('#somchip');if(ch&&b>=0){ch.classList.toggle('acc',b===0);ch.classList.remove('beat');void ch.offsetWidth;ch.classList.add('beat')}}
+function pulse(b){lastBeat=b;$$('.sd-dots i').forEach((d,i)=>d.classList.toggle('hit',i===b));const ch=$('#somdock');if(ch&&b>=0){ch.classList.toggle('acc',b===0);ch.classList.remove('beat');void ch.offsetWidth;ch.classList.add('beat')}}
 function metStart(){audio();next=A.currentTime+.08;beat=0;queue=[];sched();timer=setInterval(sched,25);raf=requestAnimationFrame(vis)}
 function metStop(){clearInterval(timer);cancelAnimationFrame(raf);queue=[];pulse(-1)}
 function metToggle(){metOn=!metOn;metOn?metStart():metStop();awake();draw()}
@@ -2966,12 +2969,13 @@ const PLAY='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4.5v15l13-7.
 function mount(){
   if($('#somdock'))return;
   const d=document.createElement('div');d.id='somdock';d.className='somdock';d.hidden=true;d.setAttribute('role','region');d.setAttribute('aria-label','Pad e metrônomo');
-  d.innerHTML='<div class="sd-h"><b>Pad e metrônomo</b><span id="sdctx"></span><button type="button" class="sd-x" id="sdx" aria-label="Minimizar o painel (o som continua)">'+IC.close+'</button></div>'+
+  d.innerHTML='<div class="sd-h"><button type="button" class="sd-tt" id="sdtt" aria-label="Mostrar o painel"><span class="cd" aria-hidden="true"></span><b>Pad e metrônomo</b><span id="sdctx"></span></button>'+
+      '<button type="button" class="sd-x" id="sdmin" aria-label="Minimizar o painel (o som continua)">–</button><button type="button" class="sd-x" id="sdx" aria-label="Fechar e parar o som">'+IC.close+'</button></div><div class="sd-body" id="sdbody">'+
     '<div class="sd-row"><button type="button" class="sd-play" id="sdp" aria-pressed="false"></button><button type="button" class="sd-key" id="sdk" aria-expanded="false" aria-controls="sdkeys"></button>'+
       '<label class="sd-sel"><span class="sr">Timbre</span><select id="sdt">'+TIM.map(t=>'<option value="'+t.id+'">'+t.nome+'</option>').join('')+'</select></label></div>'+
     '<label class="sd-ck" id="sdfw"><input type="checkbox" id="sdf"> <span id="sdfl">Seguir o tom da música</span></label>'+
     '<div class="sd-keys" id="sdkeys" hidden><div class="sd-nt" role="group" aria-label="Notação"><button type="button" data-nt="C">C D E</button><button type="button" data-nt="D">Dó Ré Mi</button></div><div class="sd-kg" id="sdkg" role="group" aria-label="Tom do pad"></div></div>'+
-    '<div class="sd-row"><button type="button" class="sd-play" id="sdm" aria-pressed="false"></button>'+
+    '<div class="sd-row met"><button type="button" class="sd-play" id="sdm" aria-pressed="false"></button>'+
       '<div class="sd-bpm"><button type="button" data-b="-1" aria-label="Diminuir 1 BPM">−</button><span><b id="sdb"></b><small>BPM</small></span><button type="button" data-b="1" aria-label="Aumentar 1 BPM">+</button></div>'+
       '<button type="button" class="sd-tap" id="sdtap">Toque o tempo</button></div>'+
     '<div class="sd-dots" id="sddots" aria-hidden="true"></div><p class="sd-pd" id="sdpd"></p>'+
@@ -2991,10 +2995,9 @@ function mount(){
         '<label><input type="radio" name="sdo" value="mesa"> <span><b>Mesa de som (cabo estéreo)</b><small>Clique só no lado esquerdo (L) e pad só no direito (R). Na mesa, mande o L só para o retorno.</small></span></label></div>'+
       '<div class="sd-seg"><button type="button" id="sdtl">Testar lado L</button><button type="button" id="sdtr">Testar lado R</button></div>'+
       '<p class="sd-n">Caixa ou fone Bluetooth atrasam o som em cerca de 0,2 s: para tocar junto com o clique, prefira o pulso na tela ou o cabo.</p>'+
-    '</details>';
+    '</details></div>';
   document.body.appendChild(d);
-  const ch=document.createElement('button');ch.type='button';ch.id='somchip';ch.className='somchip';ch.hidden=true;ch.onclick=open;document.body.appendChild(ch);
-  $('#sdx').onclick=close;
+  $('#sdx').onclick=stopAll;$('#sdmin').onclick=()=>minimize(!d.classList.contains('min'));$('#sdtt').onclick=()=>{if(d.classList.contains('min'))minimize(false)};
   $('#sdp').onclick=padToggle;$('#sdm').onclick=metToggle;
   $('#sdk').onclick=()=>{const k=$('#sdkeys');k.hidden=!k.hidden;$('#sdk').setAttribute('aria-expanded',!k.hidden)};
   $('#sdkg').onclick=e=>{const b=e.target.closest('[data-k]');if(!b)return;S.key=+b.dataset.k;if(ctx&&ctx.pc!=null&&S.key!==ctx.pc)S.segue=false;save();padRefresh();draw()};
@@ -3034,13 +3037,12 @@ function drawPd(){
       if(r&&r.sugg&&r.sugg.length)toast('Sugestão enviada. Um administrador vai avaliar.');else{toast('Andamento padrão salvo na música');const ns=byId.get(s.id);if(ns)ctx.song=ns}draw()}
     catch(err){b.disabled=false;toast(errMsg(err))}};
 }
-function chip(){const ch=$('#somchip');if(!ch)return;const on=padOn||metOn;ch.hidden=!on||!$('#somdock').hidden;
-  ch.innerHTML='<span class="cd" aria-hidden="true"></span>'+(padOn?'<span>Pad '+esc(nome(effKey()))+'</span>':'')+(metOn?'<span>'+S.bpm+' BPM</span>':'');
-  ch.setAttribute('aria-label','Abrir pad e metrônomo: '+(padOn?'pad em '+nome(effKey())+' tocando. ':'')+(metOn?'metrônomo em '+S.bpm+' BPM.':''))}
+function chip(){const d=$('#somdock');if(!d)return;const on=padOn||metOn,min=d.classList.contains('min');d.classList.toggle('tocando',on);
+  $('#sdctx').textContent=min&&on?[padOn?'Pad '+nome(effKey()):'',metOn?S.bpm+' BPM':''].filter(Boolean).join(' | '):(ctx?ctx.song.t:'');
+  $('#sdtt').disabled=!min;$('#sdtt').setAttribute('aria-label',min?'Mostrar o painel'+(on?': '+$('#sdctx').textContent:''):'Pad e metrônomo')}
 function draw(){
   if(!$('#somdock'))return;
   const T=TIM.find(t=>t.id===S.tim)||TIM[0],k=effKey();
-  $('#sdctx').textContent=ctx?ctx.song.t:'';
   $('#sdp').innerHTML=(padOn?STOP+' Parar pad':PLAY+' Pad');$('#sdp').classList.toggle('on',padOn);$('#sdp').setAttribute('aria-pressed',padOn);
   $('#sdm').innerHTML=(metOn?STOP+' Parar':PLAY+' Metrônomo');$('#sdm').classList.toggle('on',metOn);$('#sdm').setAttribute('aria-pressed',metOn);
   $('#sdk').innerHTML='<small>Tom</small><b>'+esc(nome(k))+'</b>';$('#sdk').title=T.desc;
@@ -3059,10 +3061,13 @@ function draw(){
   const [n,acc]=COMP[S.comp];$('#sddots').innerHTML=Array.from({length:n},(_,i)=>'<i class="'+(i===0||acc.includes(i)?'a':'')+(metOn&&i===lastBeat?' hit':'')+'"></i>').join('');
   drawBpm();
 }
-function open(){mount();$('#somdock').hidden=false;document.body.classList.add('som-aberto');chip();draw()}
-function close(){if(!$('#somdock'))return;$('#somdock').hidden=true;document.body.classList.remove('som-aberto');chip()}
-function toggle(){mount();$('#somdock').hidden?open():close()}
-return{open,close,toggle,song,get playing(){return padOn||metOn},_test:{TIM,Engine,S,eu}};
+function minimize(m){const d=$('#somdock');if(!d)return;d.classList.toggle('min',m);$('#sdmin').textContent=m?'▢':'–';$('#sdmin').setAttribute('aria-label',m?'Mostrar o painel':'Minimizar o painel (o som continua)');document.body.classList.toggle('som-aberto',!m);chip()}
+function open(){mount();$('#somdock').hidden=false;minimize(false);draw()}
+function close(){if(!$('#somdock'))return;$('#somdock').hidden=true;document.body.classList.remove('som-aberto')}
+/* fechar no X, ao sair da música ou do palco: para o pad e o metrônomo */
+function stopAll(){if(padOn){padOn=false;padStop()}if(metOn){metOn=false;metStop()}awake();close();draw()}
+function toggle(){mount();const d=$('#somdock');if(d.hidden||d.classList.contains('min'))open();else minimize(true)}
+return{open,close,toggle,song,stopAll,get playing(){return padOn||metOn},_test:{TIM,Engine,S,eu}};
 })();
 
 /* inicia o app depois que todas as partes foram carregadas */

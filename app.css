@@ -733,7 +733,7 @@ a.btn{display:inline-flex;align-items:center;justify-content:center;text-decorat
 #modal:not([hidden])~.instbar{display:none}
 
 /* ===== v21: acordes desenhados, vídeo, bolinha da administração, fórum ===== */
-.shctl #cdt,.shctl #vid{display:flex;flex-direction:column;align-items:center;justify-content:center;line-height:1.05;padding:0 10px;min-width:52px}
+.shctl #cdt,.shctl #vid,.shctl #somb{display:flex;flex-direction:column;align-items:center;justify-content:center;line-height:1.05;padding:0 10px;min-width:52px}
 .shctl #cdt b{display:flex;height:17px}.shctl #cdt svg{width:17px;height:17px;fill:none;stroke:currentColor;stroke-width:1.8}
 .shctl #cdt.on{background:var(--dourado-fundo);border-color:var(--dourado-borda)}
 .shctl #vid b{font-size:14px;color:var(--pedra)}
@@ -984,8 +984,28 @@ body.palco .somdock{left:calc(50% - 26px);width:min(560px,calc(100vw - 70px))}
 .somchip.beat .cd{animation:sdpulse .18s ease-out}
 .somchip.beat.acc .cd{background:var(--tinta);box-shadow:0 0 0 3px var(--dourado)}
 @keyframes sdpulse{from{transform:scale(1.5)}to{transform:scale(1)}}
-.shctl .som b{color:var(--dourado-forte)}
+.shctl #somb b{color:var(--dourado-forte);font-size:16px;line-height:1}
 .stage .rail .som{color:var(--dourado);font-size:19px}
 /* no palco o painel fica escuro, como o resto da tela */
 body.palco .somdock,body.palco .somchip{--superficie:#141A22;--superficie2:#1C2430;--tinta:#E6EDF5;--pedra:#9BA9B8;--linha:#2A3442;--dourado-fundo:rgba(248,185,78,.16);box-shadow:0 14px 40px rgba(0,0,0,.6)}
 body.palco .somdock .lnk{color:#5ED8E8}
+
+/* painel do som: minimizar como o vídeo, ponto que pulsa no tempo, botões do metrônomo sem achatar */
+.sd-tt{flex:1;min-width:0;display:flex;align-items:center;gap:8px;background:none;border:0;padding:0;color:inherit;font:inherit;text-align:left}
+.sd-tt:not(:disabled){cursor:pointer}
+.sd-tt .cd{width:12px;height:12px;border-radius:50%;background:var(--linha);flex:none}
+.somdock.tocando .sd-tt .cd{background:var(--dourado)}
+.somdock.beat .sd-tt .cd{animation:sdpulse .18s ease-out}
+.somdock.beat.acc .sd-tt .cd{background:var(--tinta);box-shadow:0 0 0 3px var(--dourado)}
+.sd-x{font-size:20px;font-weight:800;line-height:1}
+.somdock.min{width:min(340px,calc(100vw - 24px));left:12px;transform:none;padding:6px 6px 6px 12px;overflow:hidden}
+.somdock.min .sd-body{display:none}
+.somdock.min .sd-h{margin:0}
+body.palco .somdock.min{left:12px;width:min(340px,calc(100vw - 80px))}
+.sd-bpm{flex:1 1 auto;min-width:max-content}
+.sd-bpm button{flex:none;padding:0;display:grid;place-items:center}
+.sd-bpm span{flex:none}
+.sd-row.met{flex-wrap:wrap}
+.sd-row.met .sd-play{min-width:0}
+.sd-row.met .sd-tap{flex:1 0 auto}
+@media (max-width:520px){.sd-row.met .sd-play{flex:1 1 auto;justify-content:center}.sd-row.met .sd-tap{flex:1 1 100%}}
