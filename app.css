@@ -1009,3 +1009,25 @@ body.palco .somdock.min{left:12px;width:min(340px,calc(100vw - 80px))}
 .sd-row.met .sd-play{min-width:0}
 .sd-row.met .sd-tap{flex:1 0 auto}
 @media (max-width:520px){.sd-row.met .sd-play{flex:1 1 auto;justify-content:center}.sd-row.met .sd-tap{flex:1 1 100%}}
+
+/* estudo em tela cheia (tela inicial → Pad e metrônomo) */
+.somdock.full{inset:0;left:0;transform:none;width:auto;max-height:none;height:100dvh;border-radius:0;border:0;box-shadow:none;padding:calc(12px + env(safe-area-inset-top)) max(16px,calc((100vw - 680px)/2)) calc(24px + env(safe-area-inset-bottom));z-index:75}
+@media (max-width:700px){body .somdock.full{bottom:0}}
+.somdock.full .sd-h{margin-bottom:14px}
+.somdock.full .sd-h b{font-size:22px}
+.somdock.full .sd-h .cd{width:14px;height:14px}
+.somdock.full .sd-play{min-height:56px;font-size:17px;padding:0 20px}
+.somdock.full .sd-key{min-height:56px;min-width:70px}
+.somdock.full .sd-key b{font-size:22px}
+.somdock.full .sd-sel select{min-height:56px}
+.somdock.full .sd-kg button{min-height:50px;font-size:17px}
+.somdock.full .sd-bpm button{width:56px;height:56px;font-size:28px}
+.somdock.full .sd-bpm span{min-width:96px}
+.somdock.full .sd-bpm b{font-size:48px}
+.somdock.full .sd-tap{min-height:56px;font-size:16px}
+.somdock.full .sd-dots{gap:14px;margin:16px 0 8px}
+.somdock.full .sd-dots i{width:26px;height:26px}
+.somdock.full .sd-dots i.a{width:32px;height:32px}
+.somdock.full .sd-row{margin:10px 0}
+.somdock.full .sd-more{margin-top:18px}
+.sd-x[hidden]{display:none}

@@ -68,7 +68,6 @@ function viewHome(){
     '</nav></div>';
   {const sh=$('.tile.shr');if(sh)sh.onclick=e=>{e.preventDefault();shareApp()}}
   {const dn=$('.tile.don');if(dn)dn.onclick=e=>{e.preventDefault();openDonate()}}
-  {const so=$('.tile.som');if(so)so.onclick=e=>{e.preventDefault();SOM.open()}}
   $('.h-search').onsubmit=e=>{e.preventDefault();libState.q=$('#hq').value.trim();location.hash='#/biblioteca'};
   /* resultados enquanto digita */
   const res=$('#hres');

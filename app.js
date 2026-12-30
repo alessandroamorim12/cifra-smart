@@ -573,7 +573,7 @@ function route(){
   if(parts[0]==='offline')return viewOffline();
   if(parts[0]==='admin')return isAdmin()?viewAdmin():viewLibrary();
   if(parts[0]==='eventos')return isMaster()?viewEvents():viewLibrary();
-  if(parts[0]==='som'){location.replace(location.pathname+'#/');setTimeout(SOM.open,50);return}
+  if(parts[0]==='som')return viewSom();
   if(parts[0]==='doar'){location.replace(location.pathname+'#/');setTimeout(openDonate,50);return}
   if(parts[0]==='compartilhar'){location.replace(location.pathname+'#/');setTimeout(shareApp,50);return}
   if(parts[0]==='sugestoes')return parts[1]?viewTopic(decodeURIComponent(parts[1])):viewForum();
@@ -1937,7 +1937,6 @@ function viewHome(){
     '</nav></div>';
   {const sh=$('.tile.shr');if(sh)sh.onclick=e=>{e.preventDefault();shareApp()}}
   {const dn=$('.tile.don');if(dn)dn.onclick=e=>{e.preventDefault();openDonate()}}
-  {const so=$('.tile.som');if(so)so.onclick=e=>{e.preventDefault();SOM.open()}}
   $('.h-search').onsubmit=e=>{e.preventDefault();libState.q=$('#hq').value.trim();location.hash='#/biblioteca'};
   /* resultados enquanto digita */
   const res=$('#hres');
@@ -2997,7 +2996,7 @@ function mount(){
       '<p class="sd-n">Caixa ou fone Bluetooth atrasam o som em cerca de 0,2 s: para tocar junto com o clique, prefira o pulso na tela ou o cabo.</p>'+
     '</details></div>';
   document.body.appendChild(d);
-  $('#sdx').onclick=stopAll;$('#sdmin').onclick=()=>minimize(!d.classList.contains('min'));$('#sdtt').onclick=()=>{if(d.classList.contains('min'))minimize(false)};
+  $('#sdx').onclick=()=>{if($('#somdock').classList.contains('full')){location.hash='#/';return}stopAll()};$('#sdmin').onclick=()=>minimize(!d.classList.contains('min'));$('#sdtt').onclick=()=>{if(d.classList.contains('min'))minimize(false)};
   $('#sdp').onclick=padToggle;$('#sdm').onclick=metToggle;
   $('#sdk').onclick=()=>{const k=$('#sdkeys');k.hidden=!k.hidden;$('#sdk').setAttribute('aria-expanded',!k.hidden)};
   $('#sdkg').onclick=e=>{const b=e.target.closest('[data-k]');if(!b)return;S.key=+b.dataset.k;if(ctx&&ctx.pc!=null&&S.key!==ctx.pc)S.segue=false;save();padRefresh();draw()};
@@ -3065,10 +3064,16 @@ function minimize(m){const d=$('#somdock');if(!d)return;d.classList.toggle('min'
 function open(){mount();$('#somdock').hidden=false;minimize(false);draw()}
 function close(){if(!$('#somdock'))return;$('#somdock').hidden=true;document.body.classList.remove('som-aberto')}
 /* fechar no X, ao sair da música ou do palco: para o pad e o metrônomo */
-function stopAll(){if(padOn){padOn=false;padStop()}if(metOn){metOn=false;metStop()}awake();close();draw()}
+function stopAll(){const d=$('#somdock');if(d&&d.classList.contains('full'))full(false);if(padOn){padOn=false;padStop()}if(metOn){metOn=false;metStop()}awake();close();draw()}
+/* tela cheia de estudo (aberta pela tela inicial): tons sempre à vista e ajustes abertos */
+function full(on){mount();const d=$('#somdock');d.classList.toggle('full',on);if(on){open();$('#sdkeys').hidden=false;$('#sdk').setAttribute('aria-expanded','true');$('#sdmore').open=true}else{close();$('#sdkeys').hidden=true;$('#sdk').setAttribute('aria-expanded','false');$('#sdmore').open=false}
+  $('#sdmin').hidden=on;$('#sdx').setAttribute('aria-label',on?'Sair do pad e metrônomo':'Fechar e parar o som')}
 function toggle(){mount();const d=$('#somdock');if(d.hidden||d.classList.contains('min'))open();else minimize(true)}
-return{open,close,toggle,song,stopAll,get playing(){return padOn||metOn},_test:{TIM,Engine,S,eu}};
+return{open,close,toggle,song,stopAll,full,get playing(){return padOn||metOn},_test:{TIM,Engine,S,eu}};
 })();
+
+/* rota #/som: estudo em tela cheia; ao sair, o som para */
+function viewSom(){document.body.classList.add('immersive');view.innerHTML='<div class="page-pad"><h2 class="view">Pad e metrônomo</h2></div>';SOM.full(true);cleanup=()=>SOM.stopAll()}
 
 /* inicia o app depois que todas as partes foram carregadas */
 start();
